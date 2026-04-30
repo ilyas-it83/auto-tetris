@@ -6,6 +6,8 @@ class TetrisGame {
         this.grid = this.createGrid();
         this.currentPiece = null;
         this.nextPiece = null;
+        this.heldPiece = null;
+        this.canHold = true;
         this.score = 0;
         this.lines = 0;
         this.level = 1;
@@ -31,6 +33,8 @@ class TetrisGame {
         this.grid = this.createGrid();
         this.currentPiece = null;
         this.nextPiece = null;
+        this.heldPiece = null;
+        this.canHold = true;
         this.score = 0;
         this.lines = 0;
         this.level = 1;
@@ -48,6 +52,7 @@ class TetrisGame {
         
         this.currentPiece.x = Math.floor(this.cols / 2) - Math.floor(this.currentPiece.shape[0].length / 2);
         this.currentPiece.y = 0;
+        this.canHold = true;
 
         if (this.collision()) {
             this.gameOver = true;
@@ -95,76 +100,94 @@ class TetrisGame {
         const rotated = this.currentPiece.shape[0].map((_, i) =>
             this.currentPiece.shape.map(row => row[i]).reverse()
         );
-        
         if (!this.collision(0, 0, rotated)) {
             this.currentPiece.shape = rotated;
-            return true;
         }
-        return false;
-    }
-
-    move(dx, dy) {
-        if (!this.collision(dx, dy)) {
-            this.currentPiece.x += dx;
-            this.currentPiece.y += dy;
-            return true;
-        }
-        return false;
     }
 
     hardDrop() {
-        while (this.move(0, 1)) {}
-        this.lock();
+        while (!this.collision(0, 1)) {
+            this.currentPiece.y++;
+        }
+        this.lockPiece();
     }
 
-    lock() {
-        for (let row = 0; row < this.currentPiece.shape.length; row++) {
-            for (let col = 0; col < this.currentPiece.shape[row].length; col++) {
-                if (this.currentPiece.shape[row][col]) {
-                    const x = this.currentPiece.x + col;
-                    const y = this.currentPiece.y + row;
-                    if (y >= 0) {
-                        this.grid[y][x] = this.currentPiece.color;
+    move(dir) {
+        if (!this.collision(dir, 0)) {
+            this.currentPiece.x += dir;
+        }
+    }
+
+    stepDown() {
+        if (!this.collision(0, 1)) {
+            this.currentPiece.y++;
+        } else {
+            this.lockPiece();
+        }
+    }
+
+    lockPiece() {
+        const piece = this.currentPiece;
+        for (let row = 0; row < piece.shape.length; row++) {
+            for (let col = 0; col < piece.shape[row].length; col++) {
+                if (piece.shape[row][col]) {
+                    const x = piece.x + col;
+                    const y = piece.y + row;
+                    if (y >= 0 && x >= 0 && x < this.cols && y < this.rows) {
+                        this.grid[y][x] = piece.color;
                     }
                 }
             }
         }
-        
         this.clearLines();
         this.spawnPiece();
     }
 
     clearLines() {
         let linesCleared = 0;
-        
-        for (let row = this.rows - 1; row >= 0; row--) {
-            if (this.grid[row].every(cell => cell !== 0)) {
+        for (let row = this.rows - 1; row >= 0; ) {
+            if (this.grid[row].every(v => v)) {
                 this.grid.splice(row, 1);
                 this.grid.unshift(Array(this.cols).fill(0));
                 linesCleared++;
-                row++;
+            } else {
+                row--;
             }
         }
-        
         if (linesCleared > 0) {
             this.lines += linesCleared;
-            const points = [0, 100, 300, 500, 800];
-            this.score += points[linesCleared] * this.level;
+            this.score += [0, 40, 100, 300, 1200][linesCleared] * this.level;
             this.level = Math.floor(this.lines / 10) + 1;
         }
     }
-
-    update() {
-        if (this.gameOver || this.paused) return false;
-        
-        if (!this.currentPiece) {
-            this.spawnPiece();
+    
+    holdPiece() {
+        if (!this.canHold || !this.currentPiece || this.gameOver) {
+            return;
         }
-        
-        if (!this.move(0, 1)) {
-            this.lock();
+        const temp = this.heldPiece;
+        this.heldPiece = {
+            shape: this.currentPiece.shape.map(row => [...row]),
+            color: this.currentPiece.color,
+            type: this.currentPiece.type
+        };
+        if (temp) {
+            this.currentPiece = {
+                shape: temp.shape.map(row => [...row]),
+                color: temp.color,
+                x: Math.floor(this.cols / 2) - Math.floor(temp.shape[0].length / 2),
+                y: 0,
+                type: temp.type
+            };
+        } else {
+            this.currentPiece = this.nextPiece;
+            this.nextPiece = this.getRandomPiece();
+            this.currentPiece.x = Math.floor(this.cols / 2) - Math.floor(this.currentPiece.shape[0].length / 2);
+            this.currentPiece.y = 0;
         }
-        
-        return !this.gameOver;
+        this.canHold = false;
+        if (this.collision()) {
+            this.gameOver = true;
+        }
     }
 }

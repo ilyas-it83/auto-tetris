@@ -7,12 +7,14 @@ let aiLoop;
 function init() {
     const gameCanvas = document.getElementById('game-canvas');
     const nextCanvas = document.getElementById('next-canvas');
+    const holdCanvas = document.getElementById('hold-canvas');
     
     game = new TetrisGame();
     ai = new AIPlayer(game);
-    renderer = new Renderer(gameCanvas, nextCanvas, game);
+    renderer = new Renderer(gameCanvas, nextCanvas, game, holdCanvas);
     
     setupControls();
+    setupHoldKey();
     renderer.render();
     renderer.updateStats();
 }
@@ -49,9 +51,24 @@ function setupControls() {
     });
 }
 
+function setupHoldKey() {
+    window.addEventListener('keydown', function(e) {
+        if (game && !game.paused && !game.gameOver) {
+            if ((e.code === 'KeyC' || e.key === 'Shift' || e.code === 'ShiftLeft' || e.code === 'ShiftRight')) {
+                game.holdPiece();
+                renderer.render();
+            }
+        }
+    });
+}
+
 function startGame() {
     ai.enable();
     game.paused = false;
+    
+    if (!game.currentPiece) {
+        game.spawnPiece();
+    }
     
     gameLoop = setInterval(() => {
         if (!game.paused && !game.gameOver) {
