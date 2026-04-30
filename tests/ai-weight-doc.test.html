@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>AI Weight Doc Test</title>
+    <script src="../js/ai-player.js"></script>
+</head>
+<body>
+    <h1>AI Difficulty Weight Documentation</h1>
+    <pre id="doc-output"></pre>
+    <script>
+        var game = {
+            cols: 10,
+            rows: 20,
+            grid: Array(20).fill(null).map(()=>Array(10).fill(0)),
+            getRandomPiece: ()=> ({shape:[[1]],color:'#fff',x:0,y:0,type:'I'}),
+            pieces: {
+                I: { shape: [[1, 1, 1, 1]], color: '#00ffff' },
+                O: { shape: [[1, 1], [1, 1]], color: '#ffff00' },
+                T: { shape: [[0, 1, 0], [1, 1, 1]], color: '#ff00ff' },
+                S: { shape: [[0, 1, 1], [1, 1, 0]], color: '#00ff00' },
+                Z: { shape: [[1, 1, 0], [0, 1, 1]], color: '#ff0000' },
+                J: { shape: [[1, 0, 0], [1, 1, 1]], color: '#0000ff' },
+                L: { shape: [[0, 0, 1], [1, 1, 1]], color: '#ffa500' }
+            }
+        };
+        var ai = new AIPlayer(game);
+        document.getElementById('doc-output').textContent = JSON.stringify(ai.getWeightDocumentation(), null, 2);
+    </script>
+</body>
+</html>
