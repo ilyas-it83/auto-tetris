@@ -55,6 +55,7 @@ function startGame() {
     
     gameLoop = setInterval(() => {
         if (!game.paused && !game.gameOver) {
+            game.update(); // update T-spin notification timer
             renderer.render();
             renderer.updateStats();
         }
