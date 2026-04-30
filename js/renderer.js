@@ -1,11 +1,13 @@
 class Renderer {
-    constructor(gameCanvas, nextCanvas, game) {
+    constructor(gameCanvas, nextCanvas, game, holdCanvas = null) {
         this.gameCanvas = gameCanvas;
         this.nextCanvas = nextCanvas;
         this.gameCtx = gameCanvas.getContext('2d');
         this.nextCtx = nextCanvas.getContext('2d');
         this.game = game;
         this.blockSize = game.blockSize;
+        this.holdCanvas = holdCanvas || document.getElementById('hold-canvas');
+        this.holdCtx = this.holdCanvas ? this.holdCanvas.getContext('2d') : null;
     }
 
     drawBlock(ctx, x, y, color, size = this.blockSize) {
@@ -57,6 +59,7 @@ class Renderer {
         const piece = this.game.currentPiece;
         let ghostY = piece.y;
         
+        // Ghost falls as far as it can
         while (!this.game.collision(0, ghostY - piece.y + 1)) {
             ghostY++;
         }
@@ -102,16 +105,42 @@ class Renderer {
         }
     }
 
+    drawHoldPiece() {
+        if (!this.holdCtx || !this.holdCanvas) return;
+        this.holdCtx.fillStyle = '#000';
+        this.holdCtx.fillRect(0, 0, this.holdCanvas.width, this.holdCanvas.height);
+
+        if (!this.game.heldPiece) return;
+        const piece = this.game.heldPiece;
+        const offsetX = (4 - piece.shape[0].length) / 2;
+        const offsetY = (4 - piece.shape.length) / 2;
+
+        for (let row = 0; row < piece.shape.length; row++) {
+            for (let col = 0; col < piece.shape[row].length; col++) {
+                if (piece.shape[row][col]) {
+                    this.drawBlock(
+                        this.holdCtx,
+                        offsetX + col,
+                        offsetY + row,
+                        piece.color,
+                        30
+                    );
+                }
+            }
+        }
+    }
+
+    updateStats() {
+        document.getElementById('score').textContent = this.game.score;
+        document.getElementById('lines').textContent = 'Lines: ' + this.game.lines;
+        document.getElementById('level').textContent = 'Level: ' + this.game.level;
+    }
+
     render() {
         this.drawGrid();
         this.drawGhost();
         this.drawPiece();
         this.drawNextPiece();
-    }
-
-    updateStats() {
-        document.getElementById('score').textContent = this.game.score;
-        document.getElementById('lines').textContent = `Lines: ${this.game.lines}`;
-        document.getElementById('level').textContent = `Level: ${this.game.level}`;
+        this.drawHoldPiece();
     }
 }
