@@ -1,0 +1,52 @@
+[
+  {
+    "title": "Set up game grid and basic rendering system",
+    "body": "## Description\nImplement the foundational game grid structure and rendering system for the Tetris game.\n\n## Acceptance Criteria\n- [ ] Create a 10x20 game grid data structure\n- [ ] Implement canvas-based rendering for the grid\n- [ ] Add grid lines or cell borders for visual clarity\n- [ ] Display the grid properly on page load\n- [ ] Ensure the grid is centered and styled attractively\n\n## Technical Notes\n- Use HTML5 Canvas API for rendering\n- Grid should be stored as a 2D array\n- Each cell should be 30x30 pixels (configurable)\n- Background color should be black with subtle grid lines",
+    "labels": ["enhancement", "game-engine", "rendering"]
+  },
+  {
+    "title": "Implement tetromino pieces (shapes, colors, rotation)",
+    "body": "## Description\nCreate all seven standard Tetris pieces (I, O, T, S, Z, J, L) with proper shapes, colors, and rotation logic.\n\n## Acceptance Criteria\n- [ ] Define all 7 tetromino shapes using 2D arrays\n- [ ] Assign distinct colors to each piece type\n- [ ] Implement piece rotation (90-degree clockwise)\n- [ ] Handle edge cases where rotation would cause collision\n- [ ] Add piece spawning at the top center of the grid\n- [ ] Verify that each piece can rotate correctly\n\n## Technical Notes\n- Use matrix transposition for rotation logic\n- Colors: I=cyan, O=yellow, T=magenta, S=green, Z=red, J=blue, L=orange\n- Store piece state (position, shape, color)\n- Implement wall kicks for rotation at edges",
+    "labels": ["enhancement", "game-engine"]
+  },
+  {
+    "title": "Add collision detection and piece placement",
+    "body": "## Description\nImplement collision detection to prevent pieces from moving through walls, the floor, or other pieces.\n\n## Acceptance Criteria\n- [ ] Detect collisions with grid boundaries (left, right, bottom)\n- [ ] Detect collisions with locked pieces on the grid\n- [ ] Prevent invalid moves (movement, rotation)\n- [ ] Lock pieces in place when they can't move down\n- [ ] Handle piece locking correctly at the bottom or on other pieces\n- [ ] Add proper collision checks before rotation\n\n## Technical Notes\n- Check all occupied cells of the current piece\n- Validate against grid boundaries (0-9 for x, 0-19 for y)\n- Check grid cells for existing locked pieces\n- Lock piece by copying its cells to the main grid",
+    "labels": ["enhancement", "game-engine", "core-mechanics"]
+  },
+  {
+    "title": "Implement line clearing and scoring system",
+    "body": "## Description\nAdd the ability to clear completed lines and implement a scoring system that rewards line clears.\n\n## Acceptance Criteria\n- [ ] Detect when a horizontal line is completely filled\n- [ ] Remove completed lines from the grid\n- [ ] Shift down all rows above cleared lines\n- [ ] Award points based on number of lines cleared simultaneously\n- [ ] Implement level progression based on total lines cleared\n- [ ] Display score, lines, and level in the UI\n- [ ] Update score: 100 (1 line), 300 (2 lines), 500 (3 lines), 800 (4 lines)\n\n## Technical Notes\n- Multiply base points by current level\n- Level up every 10 lines cleared\n- Use array operations to remove and shift grid rows\n- Update UI elements in real-time",
+    "labels": ["enhancement", "game-engine", "core-mechanics", "ui"]
+  },
+  {
+    "title": "AI Player: Implement position evaluation heuristic",
+    "body": "## Description\nDevelop the AI's position evaluation function that scores different board states to determine optimal moves.\n\n## Acceptance Criteria\n- [ ] Implement hole detection (empty cells below filled cells)\n- [ ] Calculate column height for all columns\n- [ ] Compute bumpiness (height variation between adjacent columns)\n- [ ] Detect completed lines in a position\n- [ ] Combine metrics into a single position score\n- [ ] Weight each metric appropriately (holes=-50, bumpiness=-10, height=-5, lines=+100)\n- [ ] Test that AI prefers positions with fewer holes and completed lines\n\n## Technical Notes\n- Create a function that takes a test grid and returns a numeric score\n- Higher scores should represent better positions\n- Consider adding more metrics: wells, covered gaps, aggregate height\n- Make weights configurable for tuning",
+    "labels": ["enhancement", "ai", "algorithms"]
+  },
+  {
+    "title": "AI Player: Implement move planning and execution",
+    "body": "## Description\nBuild the AI decision-making system that finds the best move for each piece and executes it.\n\n## Acceptance Criteria\n- [ ] Try all possible rotations for the current piece (0-3)\n- [ ] Try all valid horizontal positions for each rotation\n- [ ] Simulate hard drop for each position\n- [ ] Evaluate the resulting board state using the heuristic\n- [ ] Select the move with the highest evaluation score\n- [ ] Execute the selected move (rotate + move + hard drop)\n- [ ] Make moves at a reasonable speed (not too fast or slow)\n\n## Technical Notes\n- Use a copy of the game state for simulation\n- Don't modify the real game state during evaluation\n- Consider performance: try to minimize redundant calculations\n- Add configurable delay between moves for visualization",
+    "labels": ["enhancement", "ai", "algorithms"]
+  },
+  {
+    "title": "Add game speed controls and difficulty levels",
+    "body": "## Description\nImplement controls to adjust AI move speed and game difficulty to make the game more engaging.\n\n## Acceptance Criteria\n- [ ] Add speed slider or preset buttons (Slow, Medium, Fast)\n- [ ] Adjust AI move interval based on speed setting\n- [ ] Add difficulty presets that affect AI evaluation weights\n- [ ] Display current speed/difficulty in the UI\n- [ ] Persist user preferences in localStorage\n- [ ] Allow changing speed during gameplay\n\n## Technical Notes\n- AI move intervals: Slow=1000ms, Medium=500ms, Fast=200ms\n- Difficulty affects AI heuristic weights (beginner AI makes suboptimal moves)\n- Use CSS transitions for smooth UI updates\n- Add tooltips explaining each difficulty level",
+    "labels": ["enhancement", "ui", "ux"]
+  },
+  {
+    "title": "UI Enhancements: score display, next piece preview, game stats",
+    "body": "## Description\nEnhance the user interface with better information display and visual polish.\n\n## Acceptance Criteria\n- [ ] Create a dedicated info panel with score, lines, level\n- [ ] Add next piece preview canvas\n- [ ] Display ghost piece (semi-transparent preview of where piece will land)\n- [ ] Show high score (stored in localStorage)\n- [ ] Add game-over screen with final stats\n- [ ] Improve button styling and hover effects\n- [ ] Make UI responsive for different screen sizes\n\n## Technical Notes\n- Use separate canvas for next piece preview\n- Ghost piece should be 30% opacity of the piece color\n- Add smooth transitions for number updates\n- Consider adding a pieces-per-minute (PPM) stat",
+    "labels": ["enhancement", "ui", "ux"]
+  },
+  {
+    "title": "Add sound effects and visual animations",
+    "body": "## Description\nEnhance the game experience with audio feedback and smooth visual effects.\n\n## Acceptance Criteria\n- [ ] Add sound effects: piece drop, line clear, level up, game over\n- [ ] Implement line clear animation (flash or fade effect)\n- [ ] Add particle effects for 4-line clears (Tetris)\n- [ ] Include piece rotation animation\n- [ ] Add mute/unmute button\n- [ ] Ensure sounds are not jarring or too loud\n- [ ] Optimize animations to maintain 60 FPS\n\n## Technical Notes\n- Use Web Audio API or HTML5 Audio elements\n- Keep audio files small (use MP3 or OGG)\n- Use requestAnimationFrame for smooth animations\n- Consider adding subtle background music (optional, must be toggleable)\n- Store mute preference in localStorage",
+    "labels": ["enhancement", "ui", "ux", "polish"]
+  },
+  {
+    "title": "Deploy to GitHub Pages",
+    "body": "## Description\nSet up GitHub Pages deployment to make the game publicly accessible.\n\n## Acceptance Criteria\n- [ ] Configure GitHub Pages in repository settings\n- [ ] Ensure all assets load correctly on GitHub Pages\n- [ ] Update README with live demo link\n- [ ] Verify game works on mobile browsers\n- [ ] Add meta tags for social media sharing (Open Graph)\n- [ ] Set up custom domain (optional)\n- [ ] Add Google Analytics or simple usage tracking (optional)\n\n## Technical Notes\n- Use GitHub Pages with source from main branch\n- Test on multiple browsers: Chrome, Firefox, Safari, Edge\n- Add viewport meta tag for mobile responsiveness\n- Consider adding a service worker for offline play\n- Ensure all paths are relative (not absolute)",
+    "labels": ["deployment", "infrastructure"]
+  }
+]
