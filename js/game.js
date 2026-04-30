@@ -12,6 +12,8 @@ class TetrisGame {
         this.gameOver = false;
         this.paused = false;
         
+        this.bag = [];
+
         this.pieces = {
             I: { shape: [[1, 1, 1, 1]], color: '#00ffff' },
             O: { shape: [[1, 1], [1, 1]], color: '#ffff00' },
@@ -36,6 +38,7 @@ class TetrisGame {
         this.level = 1;
         this.gameOver = false;
         this.paused = false;
+        this.bag = [];
     }
 
     spawnPiece() {
@@ -54,9 +57,20 @@ class TetrisGame {
         }
     }
 
+    fillBag() {
+        const arr = Object.keys(this.pieces);
+        for (let i = arr.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [arr[i], arr[j]] = [arr[j], arr[i]];
+        }
+        this.bag = arr;
+    }
+
     getRandomPiece() {
-        const types = Object.keys(this.pieces);
-        const type = types[Math.floor(Math.random() * types.length)];
+        if (this.bag.length === 0) {
+            this.fillBag();
+        }
+        const type = this.bag.pop();
         const piece = this.pieces[type];
         return {
             shape: piece.shape.map(row => [...row]),
@@ -168,3 +182,5 @@ class TetrisGame {
         return !this.gameOver;
     }
 }
+
+if (typeof module !== 'undefined') module.exports = TetrisGame;
