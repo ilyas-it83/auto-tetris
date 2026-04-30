@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Test AI Aggregate Height Heuristic</title>
+    <script src="../js/game.js"></script>
+    <script src="../js/ai-player.js"></script>
+</head>
+<body>
+<h2>AI Aggregate Height Heuristic Test</h2>
+<pre id="results"></pre>
+<script>
+function assert(msg, expr) {
+    const el = document.getElementById('results');
+    if(expr) {
+        el.textContent += '[PASS] ' + msg + '\n';
+    } else {
+        el.textContent += '[FAIL] ' + msg + '\n';
+    }
+}
+
+// Setup boards with different aggregate heights
+function makeBoard(heights) {
+    const rows = 20;
+    const cols = 10;
+    let grid = new Array(rows).fill(null).map(() => new Array(cols).fill(0));
+    for(let col=0; col<cols; col++) {
+        let h = heights[col];
+        for(let row=rows-h; row<rows; row++) {
+            grid[row][col] = 1;
+        }
+    }
+    return grid;
+}
+
+const game = new TetrisGame();
+const ai = new AIPlayer(game);
+
+const lowBoard = makeBoard([2,2,2,2,2,2,2,2,2,2]); // aggregate 20
+const medBoard = makeBoard([10,10,10,10,10,10,10,10,10,10]); // aggregate 100
+const highBoard = makeBoard([18,19,17,18,19,17,15,14,19,17]); // aggregate ~173
+
+const scoreLow = ai.evaluatePosition(lowBoard);
+ai.setAggregateHeightWeight(-1.0);
+const scoreMed = ai.evaluatePosition(medBoard);
+ai.setAggregateHeightWeight(-0.5);
+const scoreHigh = ai.evaluatePosition(highBoard);
+
+assert('Low aggregate height board preferred (higher score)', scoreLow > scoreMed);
+assert('Medium aggregate height board preferred over high', scoreMed > scoreHigh);
+
+// Test weight tuning
+ai.setAggregateHeightWeight(-1.0);
+const scoreLowHighWeight = ai.evaluatePosition(lowBoard);
+ai.setAggregateHeightWeight(-0.5);
+const scoreLowLowWeight = ai.evaluatePosition(lowBoard);
+assert('Increasing negative weight gives lower score for same board', scoreLowHighWeight < scoreLowLowWeight);
+
+// Test getLastAggregateHeight
+ai.setAggregateHeightWeight(-0.8);
+ai.evaluatePosition(medBoard);
+assert('Aggregate height computation correct for medium board', ai.getLastAggregateHeight() === 100);
+
+// Test last weight used
+assert('Last weight tracking correct', ai.getLastWeightUsed() === -0.8);
+
+// Document optimal weight suggestion
+let weightsToTest = [-0.5, -0.7, -0.8, -1.0];
+let abResults = AIPlayer.runABTest(
+    () => new TetrisGame(),
+    weightsToTest, 2
+);
+document.getElementById('results').textContent += '\nA/B Test Results:\n';
+abResults.forEach(result => {
+    document.getElementById('results').textContent += 'Weight='+result.weight+', avgScore='+result.avgScore+'\n';
+});
+</script>
+</body>
+</html>
