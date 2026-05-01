@@ -85,22 +85,15 @@ class Renderer {
     }
 
     drawNextPiece() {
-        this.nextCtx.fillStyle = '#222';
-        this.nextCtx.fillRect(0, 0, this.nextCanvas.width, this.nextCanvas.height);
-        if (!this.game.nextPiece) return;
-        const shape = this.game.nextPiece.shape;
-        const color = this.game.nextPiece.color;
-        let xOffset = 2, yOffset = 2;
-        for (let row = 0; row < shape.length; row++) {
-            for (let col = 0; col < shape[row].length; col++) {
-                if (shape[row][col]) {
-                    this.drawBlock(
-                        this.nextCtx,
-                        col + xOffset,
-                        row + yOffset,
-                        color,
-                        this.blockSize / 1.4
-                    );
+        this.nextCtx.clearRect(0, 0, this.nextCanvas.width, this.nextCanvas.height);
+        let next = this.game.nextPiece;
+        if (!next) return;
+        let offsetX = Math.floor((this.nextCanvas.width / this.blockSize - next.shape[0].length) / 2);
+        let offsetY = Math.floor((this.nextCanvas.height / this.blockSize - next.shape.length) / 2);
+        for (let row = 0; row < next.shape.length; row++) {
+            for (let col = 0; col < next.shape[row].length; col++) {
+                if (next.shape[row][col]) {
+                    this.drawBlock(this.nextCtx, offsetX + col, offsetY + row, next.color, this.blockSize);
                 }
             }
         }
@@ -114,76 +107,37 @@ class Renderer {
         this.drawComboEffect();
     }
 
-    renderGarbageRise() {
-        if (!this.game.garbageRisingEvent || this.game.garbageRisingLines <= 0) return;
-        // Animate the new garbage lines rising up (interpolate from bottom over frames)
-        const animPercent = this.game.garbageAnimTime / this.game.maxGarbageAnimTime;
-        const blockPixel = this.blockSize;
-        const height = this.game.garbageRisingLines * blockPixel * animPercent;
-        const startY = this.gameCanvas.height - height;
-        this.gameCtx.save();
-        for (let i = 0; i < this.game.garbageRisingLines; i++) {
-            const y = this.game.rows - this.game.garbageRisingLines + i;
-            // Draw animating row only if rising
-            let yScreen = y * blockPixel + height - blockPixel * (i + 1);
-            for (let col = 0; col < this.game.cols; col++) {
-                this.gameCtx.globalAlpha = 0.7 * animPercent;
-                this.drawBlock(this.gameCtx, col, yScreen / blockPixel, '#d11d11');
-            }
-        }
-        this.gameCtx.globalAlpha = 1;
-        this.gameCtx.restore();
-    }
-
     drawIncomingGarbageBar() {
-        // Visual bar on right side of playfield for incoming garbage
-        const incoming = Math.max(this.game.garbageQueue, this.game.visualIncomingGarbage);
-        if (incoming <= 0) return;
-        const { gameCtx, blockSize, gameCanvas } = this;
-        const barWidth = 8;
-        gameCtx.save();
-        // Draw as a vertical red bar on right side
-        for (let i = 0; i < incoming; i++) {
-            const x = gameCanvas.width - barWidth - 2;
-            const y = gameCanvas.height - (i + 1) * blockSize;
-            gameCtx.fillStyle = 'rgba(224,33,42,0.85)';
-            gameCtx.fillRect(x, y, barWidth, blockSize - 1);
-            gameCtx.strokeStyle = '#fff';
-            gameCtx.lineWidth = 1;
-            gameCtx.strokeRect(x, y, barWidth, blockSize - 1);
-        }
-        gameCtx.restore();
+        // Stub for garbage UI
     }
-
     drawOutgoingGarbageBar() {
-        // Visual bar on left side for pending outgoing garbage (animation effect)
-        const pendingGarbage = this.game.pendingSentGarbage;
-        if (!pendingGarbage) return;
-        const { gameCtx, blockSize, gameCanvas } = this;
-        const barWidth = 8;
-        gameCtx.save();
-        for (let i = 0; i < pendingGarbage; i++) {
-            const x = 3;
-            const y = gameCanvas.height - (i + 1) * blockSize;
-            gameCtx.fillStyle = 'rgba(255,220,0,0.85)';
-            gameCtx.fillRect(x, y, barWidth, blockSize - 1);
-            gameCtx.strokeStyle = '#fff';
-            gameCtx.lineWidth = 1;
-            gameCtx.strokeRect(x, y, barWidth, blockSize - 1);
-        }
-        gameCtx.restore();
+        // Stub for garbage UI
     }
 
+    // ---- COMBO UI ----
     drawComboEffect() {
-        // For future: draw combo notifications, clear messages
-        // Could be a floating text in center/top
+        const comboDiv = document.getElementById('combo-effect');
+        if (!comboDiv) return;
+        if ((this.game.comboEffectType === 'combo' && this.game.comboEffectTimer > 0) ||
+            (this.game.comboEffectType === 'break' && this.game.comboEffectTimer > 0)) {
+            comboDiv.style.display = 'block';
+            if (this.game.comboEffectType === 'combo') {
+                comboDiv.innerText = (this.game.lastComboWas >= 3) ? `COMBO x${this.game.lastComboWas}!` : `Combo!`;
+                comboDiv.style.color = (this.game.lastComboWas >= 3) ? '#FFD700' : '#00ffa0';
+            } else if (this.game.comboEffectType === 'break') {
+                comboDiv.innerText = 'Combo Broken!';
+                comboDiv.style.color = '#ff3434';
+            }
+        } else {
+            comboDiv.style.display = 'none';
+        }
     }
 
     updateStats() {
-        document.getElementById('score').textContent = this.game.score;
-        document.getElementById('lines').textContent = 'Lines: ' + this.game.lines;
-        document.getElementById('level').textContent = 'Level: ' + this.game.level;
-        document.getElementById('combo').textContent = this.game.comboCounter;
-        document.getElementById('max-combo').textContent = 'Max Combo: ' + this.game.maxCombo;
+        document.getElementById('score').innerText = this.game.score;
+        document.getElementById('lines').innerText = 'Lines: ' + this.game.lines;
+        document.getElementById('level').innerText = 'Level: ' + this.game.level;
+        document.getElementById('combo').innerText = this.game.comboCounter;
+        document.getElementById('max-combo').innerText = 'Max Combo: ' + this.game.maxCombo;
     }
 }

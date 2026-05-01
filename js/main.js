@@ -95,29 +95,50 @@ function startGame() {
     game.paused = false;
     gameLoop = setInterval(() => {
         if (!game.paused && !game.gameOver) {
-            // Run game update for garbage animation/timers
-            game.update();
+            game.tick();
             renderer.render();
             renderer.updateStats();
+            // Combo milestone sound/effect
+            if (game.comboMilestone) {
+                playComboSound();
+                game.comboMilestone = false;
+            }
+            if (game.comboEffectTimer > 0) {
+                game.comboEffectTimer--;
+            } else {
+                game.comboEffectType = '';
+            }
         }
-    }, 1000 / 60);
+    }, 40);
     aiLoop = setInterval(() => {
         if (!game.paused && !game.gameOver) {
-            ai.makeMove();
+            if (ai.enabled) {
+                const move = ai.findBestMove();
+                if (move) {
+                    ai.executeMove(move);
+                }
+            }
         }
-    }, 90);
+    }, 12);
 }
 
 function stopGame() {
+    if (gameLoop) clearInterval(gameLoop);
+    if (aiLoop) clearInterval(aiLoop);
+    gameLoop = null;
+    aiLoop = null;
     ai.disable();
-    if (gameLoop) {
-        clearInterval(gameLoop);
-        gameLoop = null;
-    }
-    if (aiLoop) {
-        clearInterval(aiLoop);
-        aiLoop = null;
+}
+
+function playComboSound() {
+    const snd = document.getElementById('combo-sound');
+    if (snd) {
+        snd.pause();
+        snd.currentTime = 0;
+        snd.play();
     }
 }
 
-window.onload = init;
+document.addEventListener('DOMContentLoaded', () => {
+    init();
+});
