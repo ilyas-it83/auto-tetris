@@ -73,47 +73,122 @@ function drawRatingHistoryGraph() {
     ctx.lineWidth = 2;
     ctx.beginPath();
     for (let i = 0; i < hist.length; i++) {
-        ctx.lineTo(padding + i * ((w - 2 * padding) / (hist.length - 1)),
-            h - padding - ((hist[i].rating - minR) / (maxR - minR + 1)) * (h - 2 * padding));
+        const x = padding + (w - 2 * padding) * (i / (hist.length - 1));
+        const y = h - padding - (h - 2 * padding) * ((hist[i].rating - minR) / (maxR === minR ? 1 : maxR - minR));
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     }
     ctx.stroke();
+    ctx.fillStyle = '#aaa';
+    ctx.font = '11px monospace';
+    ctx.fillText('Rating', 2, 12);
+    ctx.fillText(maxR, w - padding - 32, padding + 10);
+    ctx.fillText(minR, w - padding - 32, h - padding);
 }
 
-function setupTournamentPanel() {
-    const existing = document.getElementById('tournament-panel');
-    if (!existing) {
-        const div = document.createElement('div');
-        div.id = 'tournament-panel';
-        div.className = 'tournament-panel';
-        document.body.appendChild(div);
+// --- Leaderboard UI ---
+function setupLeaderboardPanel() {
+    if (typeof document === 'undefined' || !document) return;
+    let board = document.getElementById('leaderboard-panel');
+    if (!board) {
+        board = document.createElement('div');
+        board.id = 'leaderboard-panel';
+        board.className = 'leaderboard-panel';
+        document.body.appendChild(board);
     }
-    if (typeof Tournament !== 'undefined') {
-        let bracketSize = 8;
-        let matchType = 'bo3';
-        // For demo, auto-create with allPlayers
-        tournament = new Tournament({
-            players: allPlayers.slice(),
-            bracketSize: bracketSize,
-            matchType: matchType,
-            adminId: player.id
-        });
-        tournament.setNotificationCallback(function(match) {
-            // Simple notification
-            if (typeof document !== 'undefined') {
-                const msg = `Match scheduled: ${match.p1.name} vs ${match.p2.name}`;
-                if (window.Notification && Notification.permission === 'granted') {
-                    new Notification(msg);
-                }
+    updateLeaderboardUI();
+}
+function updateLeaderboardUI() {
+    if (typeof document === 'undefined' || !document) return;
+    const board = document.getElementById('leaderboard-panel');
+    if (!board || !leaderboard) return;
+    const top = leaderboard.getTop(10);
+    let html = '<h3>Leaderboard (ELO)</h3><table class="leaderboard-table"><tr><th>Rank</th><th>Name</th><th>Rating</th><th>Games</th></tr>';
+    for (let i=0; i<top.length; i++) {
+        html += `<tr${(player && player.id === top[i].id) ? ' style="font-weight:bold;background:rgba(0,255,171,0.07)"' : ''}><td>${i + 1}</td><td>${top[i].name}</td><td>${top[i].rating}</td><td>${top[i].gamesPlayed}</td></tr>`;
+    }
+    html += '</table>';
+    board.innerHTML = html;
+}
+
+// --- Matchmaking Flow Example ---
+function findMatch() {
+    if (!queue || !player) return;
+    if (typeof document !== 'undefined') {
+        let finding = document.getElementById('finding-match');
+        if (!finding) {
+            finding = document.createElement('div');
+            finding.id = 'finding-match';
+            finding.className = 'finding-match';
+            document.body.appendChild(finding);
+        }
+        finding.innerHTML = `<b>Searching for match...</b> <span id="match-timer">0</span> sec`;
+        let startTime = Date.now();
+        let matchTimer = setInterval(function(){
+            if (!finding) return clearInterval(matchTimer);
+            let t = Math.round((Date.now()-startTime)/1000);
+            document.getElementById('match-timer').textContent = t;
+        }, 400);
+    }
+    queue.join(player, function(opponent) {
+        if (typeof document !== 'undefined') {
+            let finding = document.getElementById('finding-match');
+            if (finding) finding.parentNode.removeChild(finding);
+        }
+        startMatch(player, opponent);
+    }, function() {
+        if (typeof document !== 'undefined') {
+            let finding = document.getElementById('finding-match');
+            if (finding) finding.innerHTML = '<b>No match found after 60s.</b>';
+            setTimeout(function(){ if (finding) finding.parentNode.removeChild(finding); }, 2600);
+        }
+    });
+}
+
+function startMatch(p1, p2) {
+    if (typeof document !== 'undefined') {
+        let resultPanel = document.getElementById('match-result-panel');
+        if (!resultPanel) {
+            resultPanel = document.createElement('div');
+            resultPanel.id = 'match-result-panel';
+            document.body.appendChild(resultPanel);
+        }
+        resultPanel.innerHTML = `<b>${p1.name} vs ${p2.name}</b><br>Match in progress...`;
+    }
+    // Simulate a quick AI vs AI match (demo): each one gets random score (+luck to higher ELO)
+    setTimeout(function () {
+        var winChance = 1 / (1 + Math.pow(10, (p2.rating-p1.rating)/400));
+        var rnd = Math.random();
+        var p1Result = (rnd < winChance) ? 1 : 0; // no draw for demo
+        var p2Result = 1-p1Result;
+        p1.recordGame(p2.rating, p1Result);
+        p2.recordGame(p1.rating, p2Result);
+        leaderboard.addPlayer(p2);
+        updateProfileUI();
+        updateLeaderboardUI();
+        if (typeof document !== 'undefined') {
+            let resultPanel = document.getElementById('match-result-panel');
+            if (resultPanel) {
+                resultPanel.innerHTML = `<b>${p1.name} vs ${p2.name}</b><br>${p1Result ? p1.name + ' wins!' : p2.name + ' wins!'}<br>
+                <span style='font-size:0.95em;'>${p1.name} ELO: ${p1.rating} &mdash; ${p2.name} ELO: ${p2.rating}</span><br><small>(ELO updated)</small>`;
+                setTimeout(function(){ resultPanel.parentNode.removeChild(resultPanel); }, 3400);
             }
-        });
-        new TournamentUI(tournament, 'tournament-panel');
-    }
+        }
+    }, 1200);
 }
 
-// Run initialization
-if (typeof document !== 'undefined') {
+// UI hook for profile and leaderboard
+if (typeof window !== 'undefined') {
+    window.setupPlayer = setupPlayer;
+    window.updateProfileUI = updateProfileUI;
+    window.setupProfilePanel = setupProfilePanel;
+    window.setupLeaderboardPanel = setupLeaderboardPanel;
+    window.updateLeaderboardUI = updateLeaderboardUI;
+    window.findMatch = findMatch;
+}
+// Auto-initialize if browser
+if (typeof window !== 'undefined') {
     setupPlayer();
     setupProfilePanel();
-    setupTournamentPanel();
-    // ... rest of game init ...
+    setupLeaderboardPanel();
+    updateLeaderboardUI();
 }
