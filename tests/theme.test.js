@@ -1,37 +1,77 @@
 // tests/theme.test.js
-(function(){
-  function assert(cond, msg) { if(!cond) throw new Error('Theme test failed: '+msg); }
-  const {TetrisTheme} = window;
-  // Presets available
-  assert(TetrisTheme.presets.Classic, 'Classic preset missing');
-  assert(TetrisTheme.presets.Neon, 'Neon preset missing');
-  // Default theme loads
-  let def = TetrisTheme.currentTheme();
-  assert(def.boardBg && def.pieceColors.I, 'Default theme missing color values');
-  // Setting, reset, export/import
-  let neon = TetrisTheme.presets.Neon;
-  TetrisTheme.setTheme(neon);
-  assert(TetrisTheme.currentTheme().name === 'Neon', 'Theme apply failed');
-  // Export/import
-  let exported = TetrisTheme.exportJSON();
-  assert(exported.includes('Neon'), 'Export JSON failed');
-  let ok = TetrisTheme.importJSON(exported);
-  assert(ok, 'Import JSON failed');
-  // Reset
-  TetrisTheme.reset();
-  assert(TetrisTheme.currentTheme().name === 'Classic', 'Reset failed');
-  // Custom theme
-  let custom = {
-    name: 'Custom',
-    pieceColors: {
-      I: "#123456", O: "#abcdef", T: "#654321", S: "#ccc111", Z: "#aa3333", J: "#33aabb", L: "#fff333"
-    },
-    boardBg: "#111111",
-    boardFg: "#eeeeee"
-  };
-  TetrisTheme.setTheme(custom);
-  assert(TetrisTheme.currentTheme().boardBg === "#111111", 'Custom theme not applied');
-  // Validate theme system
-  assert(TetrisTheme.presets.Monochrome.pieceColors.L === '#555', 'Preset color mismatch');
-  console.log('All theme system tests passed!');
+(function() {
+    // Minimal assert function
+    function assert(cond, msg) {
+        if (!cond) throw new Error('Assertion failed: ' + (msg||''));
+    }
+    // If running in browser, load TetrisTheme from window
+    const Theme = typeof window !== 'undefined' ? window.TetrisTheme : require('../js/theme');
+
+    function testPresets() {
+        const presets = Theme.getPresets();
+        assert(presets.Classic, 'Classic present');
+        assert(Object.keys(presets).length >= 5, 'Has 5 themes');
+        assert(presets.Neon.colors.I && presets.Monochrome.boardBg, 'Neon & Monochrome well defined');
+    }
+
+    function testCustomThemeSaveLoad() {
+        const theme = {
+            name: 'Testy',
+            colors: {I: '#aaa',O:'#bbb',T:'#ccc',S:'#ddd',Z:'#eee',J:'#fff',L:'#999'},
+            boardBg: '#123456',
+            boardFg: '#113355'
+        };
+        Theme.saveCustomTheme(theme);
+        const custom = Theme.getCustomThemes();
+        assert(custom.Testy, 'Theme is saved under Testy');
+        assert(custom.Testy.boardBg === '#123456', 'Custom bg correct');
+    }
+
+    function testLocalStorageTheme() {
+        Theme.setTheme(Theme.getPresets().Neon, true);
+        const loaded = Theme.loadTheme();
+        assert(loaded.name === 'Neon', 'Loaded theme is Neon');
+        Theme.resetToDefault();
+        const afterReset = Theme.loadTheme();
+        assert(afterReset.name === 'Classic', 'Reset loads classic');
+    }
+
+    function testImportExport() {
+        const theme = Theme.getPresets().Retro;
+        Theme.setTheme(theme);
+        const exported = Theme.exportCurrentTheme();
+        const result = Theme.importThemeFromJSON(exported);
+        assert(result.ok, 'Import should succeed');
+        assert(result.theme.name === theme.name, 'Names match');
+        assert(result.theme.colors.I === theme.colors.I, 'Color matches');
+        assert(Theme.currentTheme().name === theme.name, 'Theme switched to imported');
+    }
+
+    function testBadImport() {
+        const bad = '{ "bad": true }';
+        const result = Theme.importThemeFromJSON(bad);
+        assert(!result.ok, 'Should fail bad import');
+    }
+    function runAll() {
+        testPresets();
+        testCustomThemeSaveLoad();
+        testLocalStorageTheme();
+        testImportExport();
+        testBadImport();
+        if (typeof window === 'undefined') {
+            console.log('All theme tests passed.');
+        } else {
+            const el = document.createElement('div');
+            el.textContent = 'Theme tests passed!';
+            el.style.position='fixed'; el.style.top='0'; el.style.left='0'; el.style.background='#141';
+            el.style.color='#fff'; el.style.padding='7px 14px'; el.style.zIndex=9999;
+            document.body.appendChild(el);
+            setTimeout(()=>el.remove(),2500);
+        }
+    }
+    if (typeof window !== 'undefined') {
+        setTimeout(runAll, 300); // Let theme.js load
+    } else {
+        runAll();
+    }
 })();

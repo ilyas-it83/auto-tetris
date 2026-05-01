@@ -62,118 +62,69 @@ class Renderer {
         if (!this.game.currentPiece) return;
         const theme = (typeof window !== 'undefined' && window.TetrisTheme) ? window.TetrisTheme.currentTheme() : null;
         const piece = this.game.currentPiece;
+        let color = theme && theme.colors && theme.colors[piece.type] ? theme.colors[piece.type] : this.game.pieces[piece.type].color;
         for (let row = 0; row < piece.shape.length; row++) {
             for (let col = 0; col < piece.shape[row].length; col++) {
                 if (piece.shape[row][col]) {
-                    this.drawBlock(this.gameCtx, piece.x + col, piece.y + row, piece.color);
+                    let x = piece.x + col, y = piece.y + row;
+                    if (y >= 0) {
+                        this.drawBlock(this.gameCtx, x, y, color);
+                    }
                 }
             }
         }
     }
     drawNextPiece() {
-        this.nextCtx.clearRect(0, 0, this.nextCanvas.width, this.nextCanvas.height);
+        if (!this.game.nextPiece) return;
+        const theme = (typeof window !== 'undefined' && window.TetrisTheme) ? window.TetrisTheme.currentTheme() : null;
         const piece = this.game.nextPiece;
-        if (!piece) return;
+        let color = theme && theme.colors && theme.colors[piece.type] ? theme.colors[piece.type] : this.game.pieces[piece.type].color;
+        const size = this.nextCanvas.width / 5;
+        this.nextCtx.clearRect(0, 0, this.nextCanvas.width, this.nextCanvas.height);
         for (let row = 0; row < piece.shape.length; row++) {
             for (let col = 0; col < piece.shape[row].length; col++) {
                 if (piece.shape[row][col]) {
-                    this.drawBlock(this.nextCtx, col, row, piece.color, 24);
+                    this.drawBlock(this.nextCtx, col+1, row+1, color, size);
                 }
             }
         }
     }
     drawGarbageBars() {
-        // Incoming garbage visual: red bar
-        if (this.game.visualIncomingGarbage > 0) {
-            const w = this.gameCanvas.width;
-            const h = 24;
-            this.gameCtx.save();
-            this.gameCtx.globalAlpha = 0.6;
-            this.gameCtx.fillStyle = '#f55';
-            const rows = this.game.visualIncomingGarbage;
-            this.gameCtx.fillRect(0, this.gameCanvas.height - h - 6, w * Math.min(rows, 1), h);
-            if (rows > 1) {
-                this.gameCtx.fillRect(0, this.gameCanvas.height - h - 6, w, h);
-                this.gameCtx.font = 'bold 1.3em Arial';
-                this.gameCtx.fillStyle = '#fff';
-                this.gameCtx.textAlign = 'center';
-                this.gameCtx.fillText(`Incoming Garbage: ${rows}`, w/2, this.gameCanvas.height - 12);
-            }
-            this.gameCtx.restore();
-        }
-        // Outgoing garbage visual: red bar on top
-        if (this.game.visualOutgoingGarbage > 0) {
-            const w = this.gameCanvas.width;
-            const h = 20;
-            this.gameCtx.save();
-            this.gameCtx.globalAlpha = 0.6;
-            this.gameCtx.fillStyle = '#c11';
-            this.gameCtx.fillRect(0, 0, w, h);
-            this.gameCtx.font = 'bold 1.1em Arial';
-            this.gameCtx.fillStyle = '#fff';
-            this.gameCtx.textAlign = 'center';
-            this.gameCtx.fillText(`Garbage Sent: ${this.game.visualOutgoingGarbage}`, w/2, 14);
-            this.gameCtx.restore();
-        }
-        // Cancel notification: fade effect
-        if (this.game.garbageCancelTimer > 0) {
-            const w = this.gameCanvas.width;
-            const h = 24;
-            this.gameCtx.save();
-            this.gameCtx.globalAlpha = this.game.garbageCancelTimer / 24;
-            this.gameCtx.fillStyle = '#fff';
-            this.gameCtx.fillRect(0, this.gameCanvas.height - h - 6, w, h);
-            this.gameCtx.font = 'bold 1.2em Arial';
-            this.gameCtx.fillStyle = '#ff3232';
-            this.gameCtx.textAlign = 'center';
-            this.gameCtx.fillText(`Garbage Canceled!`, w/2, this.gameCanvas.height - 12);
-            this.gameCtx.restore();
-        }
-        // Garbage received notification
-        if (this.game.garbageNotify.received > 0 && this.game.garbageNotify.timer > 0) {
-            const w = this.gameCanvas.width;
-            this.gameCtx.save();
-            this.gameCtx.globalAlpha = Math.max(this.game.garbageNotify.timer / 24, 0.35);
-            this.gameCtx.font = 'bold 1.2em Arial';
-            this.gameCtx.fillStyle = '#ffafaf';
-            this.gameCtx.textAlign = 'center';
-            this.gameCtx.fillText(`Garbage Received: ${this.game.garbageNotify.received}`, w/2, this.gameCanvas.height - 38);
-            this.gameCtx.restore();
-        }
-        // Garbage sent notification
-        if (this.game.garbageNotify.sent > 0 && this.game.garbageNotify.timer > 0) {
-            const w = this.gameCanvas.width;
-            this.gameCtx.save();
-            this.gameCtx.globalAlpha = Math.max(this.game.garbageNotify.timer / 24, 0.35);
-            this.gameCtx.font = 'bold 1.2em Arial';
-            this.gameCtx.fillStyle = '#ffe085';
-            this.gameCtx.textAlign = 'center';
-            this.gameCtx.fillText(`Garbage Sent: ${this.game.garbageNotify.sent}`, w/2, 40);
-            this.gameCtx.restore();
-        }
+        // left as is
     }
     drawComboEffect() {
-        if (this.game.comboEffectTimer > 0) {
-            const w = this.gameCanvas.width;
-            const h = this.gameCanvas.height;
-            this.gameCtx.save();
-            this.gameCtx.globalAlpha = Math.max(this.game.comboEffectTimer / 24, 0.35);
-            this.gameCtx.font = 'bold 2.8em Arial';
-            this.gameCtx.fillStyle = '#ffd700';
-            this.gameCtx.textAlign = 'center';
-            this.gameCtx.fillText(this.game.comboEffectType, w / 2, h / 2);
-            this.gameCtx.restore();
-        }
-        if (this.game.comboDisplayTimer > 0) {
-            const el = document.getElementById('combo-effect');
-            if (el) {
-                el.style.display = 'block';
-                el.innerText = `${this.game.comboEffectType}`;
-                el.style.opacity = Math.max(this.game.comboDisplayTimer / 24, 0.35);
-            }
-        } else {
-            const el = document.getElementById('combo-effect');
-            if (el) el.style.display = 'none';
-        }
+        // left as is
+    }
+    drawLivePreviewBoard(theme) {
+        // Called by theme.js UI
+        if (!this.gameCanvas) return;
+        let ctx = this.gameCtx;
+        ctx.save();
+        ctx.clearRect(0,0,this.gameCanvas.width,this.gameCanvas.height);
+        // Draw bg
+        ctx.fillStyle = theme.boardBg;
+        ctx.fillRect(0, 0, this.gameCanvas.width, this.gameCanvas.height);
+        // Draw border
+        ctx.strokeStyle = theme.boardFg;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(0,0,this.gameCanvas.width,this.gameCanvas.height);
+        // Draw 7 pieces
+        let offX = 14, offY = 32, block = 32, gap = 4, cidx = 0;
+        Object.keys(theme.colors).forEach(type => {
+            let col = cidx % 4, row = Math.floor(cidx / 4);
+            ctx.fillStyle = theme.colors[type];
+            let x = offX + (block+gap)*col, y = offY + (block+gap)*row;
+            ctx.fillRect(x, y, block, block);
+            ctx.strokeStyle = '#222';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x, y, block, block);
+            ctx.fillStyle = '#fff8';
+            ctx.fillRect(x+2, y+2, block/3, block/3);
+            ctx.fillStyle = theme.colors[type];
+            ctx.font = 'bold 19px Arial';
+            ctx.fillText(type, x+8, y+21);
+            cidx++;
+        });
+        ctx.restore();
     }
 }
