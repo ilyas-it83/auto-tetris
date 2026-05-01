@@ -5,12 +5,26 @@ class TetrisGame {
         this.blockSize = 30;
         this.grid = this.createGrid();
         this.currentPiece = null;
-        this.nextPiece = null;
+        this.nextPieces = [];
         this.score = 0;
         this.lines = 0;
         this.level = 1;
         this.gameOver = false;
         this.paused = false;
+
+        // Lock delay state
+        this.lockDelayMs = 500;
+        this.lockTimer = null;
+        this.lockResets = 0;
+        this.maxLockResets = 15;
+
+        // 7-bag state
+        this._bag = [];
+
+        // Stats
+        this.piecesPlaced = 0;
+        this.startTime = null;
+        this.lineCounts = { single: 0, double: 0, triple: 0, tetris: 0 };
         
         this.pieces = {
             I: { shape: [[1, 1, 1, 1]], color: '#00ffff' },
@@ -30,33 +44,33 @@ class TetrisGame {
     reset() {
         this.grid = this.createGrid();
         this.currentPiece = null;
-        this.nextPiece = null;
+        this.nextPieces = [];
+        this._bag = [];
         this.score = 0;
         this.lines = 0;
         this.level = 1;
         this.gameOver = false;
         this.paused = false;
+        this.lockTimer = null;
+        this.lockResets = 0;
+        this.piecesPlaced = 0;
+        this.startTime = null;
+        this.lineCounts = { single: 0, double: 0, triple: 0, tetris: 0 };
     }
 
-    spawnPiece() {
-        if (!this.nextPiece) {
-            this.nextPiece = this.getRandomPiece();
+    // Fisher-Yates shuffle of a 7-bag, returns new shuffled array
+    _fillBag() {
+        const types = Object.keys(this.pieces);
+        for (let i = types.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [types[i], types[j]] = [types[j], types[i]];
         }
-        
-        this.currentPiece = this.nextPiece;
-        this.nextPiece = this.getRandomPiece();
-        
-        this.currentPiece.x = Math.floor(this.cols / 2) - Math.floor(this.currentPiece.shape[0].length / 2);
-        this.currentPiece.y = 0;
-
-        if (this.collision()) {
-            this.gameOver = true;
-        }
+        this._bag = types;
     }
 
     getRandomPiece() {
-        const types = Object.keys(this.pieces);
-        const type = types[Math.floor(Math.random() * types.length)];
+        if (this._bag.length === 0) this._fillBag();
+        const type = this._bag.pop();
         const piece = this.pieces[type];
         return {
             shape: piece.shape.map(row => [...row]),
@@ -65,6 +79,33 @@ class TetrisGame {
             y: 0,
             type: type
         };
+    }
+
+    // Keep nextPieces queue filled to `count` pieces
+    _refillQueue(count = 3) {
+        while (this.nextPieces.length < count) {
+            this.nextPieces.push(this.getRandomPiece());
+        }
+    }
+
+    spawnPiece() {
+        this._refillQueue(3);
+        this.currentPiece = this.nextPieces.shift();
+        this._refillQueue(3);
+
+        this.currentPiece.x = Math.floor(this.cols / 2) - Math.floor(this.currentPiece.shape[0].length / 2);
+        this.currentPiece.y = 0;
+        this.lockResets = 0;
+        this.lockTimer = null;
+
+        if (this.collision()) {
+            this.gameOver = true;
+        }
+    }
+
+    // Legacy accessor for backward compatibility
+    get nextPiece() {
+        return this.nextPieces[0] || null;
     }
 
     collision(offsetX = 0, offsetY = 0, newShape = null) {
@@ -112,9 +153,23 @@ class TetrisGame {
         return false;
     }
 
+    softDrop() {
+        if (this.move(0, 1)) {
+            this.score += 1;
+            return true;
+        }
+        return false;
+    }
+
     hardDrop() {
-        while (this.move(0, 1)) {}
+        let cells = 0;
+        while (this.move(0, 1)) { cells++; }
+        this.score += cells * 2;
         this.lock();
+    }
+
+    isGrounded() {
+        return this.currentPiece && this.collision(0, 1);
     }
 
     lock() {
@@ -129,7 +184,9 @@ class TetrisGame {
                 }
             }
         }
-        
+        this.piecesPlaced++;
+        this.lockTimer = null;
+        this.lockResets = 0;
         this.clearLines();
         this.spawnPiece();
     }
@@ -149,14 +206,20 @@ class TetrisGame {
         if (linesCleared > 0) {
             this.lines += linesCleared;
             const points = [0, 100, 300, 500, 800];
-            this.score += points[linesCleared] * this.level;
+            this.score += points[Math.min(linesCleared, 4)] * this.level;
             this.level = Math.floor(this.lines / 10) + 1;
+            if (linesCleared === 1) this.lineCounts.single++;
+            else if (linesCleared === 2) this.lineCounts.double++;
+            else if (linesCleared === 3) this.lineCounts.triple++;
+            else if (linesCleared >= 4) this.lineCounts.tetris++;
         }
     }
 
     update() {
         if (this.gameOver || this.paused) return false;
         
+        if (!this.startTime) this.startTime = Date.now();
+
         if (!this.currentPiece) {
             this.spawnPiece();
         }
@@ -166,5 +229,18 @@ class TetrisGame {
         }
         
         return !this.gameOver;
+    }
+
+    getPPM() {
+        if (!this.startTime || this.piecesPlaced === 0) return 0;
+        const mins = (Date.now() - this.startTime) / 60000;
+        return Math.round(this.piecesPlaced / mins);
+    }
+
+    getEfficiency() {
+        const total = this.lineCounts.single + this.lineCounts.double * 2 +
+                      this.lineCounts.triple * 3 + this.lineCounts.tetris * 4;
+        if (total === 0) return 0;
+        return Math.round((this.lineCounts.tetris * 4 / total) * 100);
     }
 }
