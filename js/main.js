@@ -76,101 +76,73 @@ function drawRatingHistoryGraph() {
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     const hist = player.ratingHistory;
-    if (hist.length < 2) return;
-    const w = canvas.width, h = canvas.height;
-    const minR = Math.min.apply(null, hist.map(h => h.rating));
-    const maxR = Math.max.apply(null, hist.map(h => h.rating));
-    const padding = 12;
-    ctx.strokeStyle = '#00ffa0';
-    ctx.lineWidth = 2;
+    if(hist.length < 2) return;
+    let max = Math.max(...hist.map(x=>x.rating));
+    let min = Math.min(...hist.map(x=>x.rating));
+    let span = max-min+1;
     ctx.beginPath();
-    for (let i = 0; i < hist.length; i++) {
-        let x = padding + (w - 2 * padding) * (i / (hist.length - 1));
-        let y = h - padding - (h - 2 * padding) * ((hist[i].rating - minR) / Math.max(1, (maxR - minR)));
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
+    ctx.moveTo(0,canvas.height-(hist[0].rating-min)/span*canvas.height);
+    for(let i=1;i<hist.length;i++) {
+        ctx.lineTo(i/hist.length*canvas.width, canvas.height-(hist[i].rating-min)/span*canvas.height);
     }
+    ctx.strokeStyle = '#ffd700';
     ctx.stroke();
 }
-
 function startGame() {
     game = new TetrisGame();
-    game.reset();
     ai = new AIPlayer(game);
-    renderer = new Renderer(
-        document.getElementById('game-canvas'),
-        document.getElementById('next-canvas'),
-        game
-    );
-    updateGameUI();
-    setupEventHandlers();
+    renderer = new Renderer(document.getElementById('game-canvas'), document.getElementById('next-canvas'), game);
+    game.reset();
+    updateInfoPanel();
+    clearInterval(gameLoop);
+    clearInterval(aiLoop);
+    gameLoop = setInterval(gameTick, 30);
+    aiLoop = setInterval(aiTick, 90);
 }
-function updateGameUI() {
+function updateInfoPanel() {
+    if(typeof document==='undefined') return;
     document.getElementById('score').textContent = game.score;
-    document.getElementById('lines').textContent = 'Lines: ' + game.lines;
-    document.getElementById('level').textContent = 'Level: ' + game.level;
-    document.getElementById('combo').textContent = game.comboCounter;
-    document.getElementById('max-combo').textContent = 'Max Combo: ' + game.maxCombo;
-    renderer.drawGrid();
-    renderer.drawPiece();
+    document.getElementById('lines').textContent = 'Lines: '+game.lines;
+    document.getElementById('level').textContent = 'Level: '+game.level;
+    document.getElementById('max-combo').textContent = 'Max Combo: '+game.maxCombo;
+    document.getElementById('combo').textContent = game.comboCounter>0?game.comboCounter:'0';
 }
-function setupEventHandlers() {
+function gameTick() {
+    if(game && !game.paused && !game.gameOver) {
+        game.handleVisualUpdates && game.handleVisualUpdates(); // Combo effects
+        renderer.drawGrid();
+        renderer.drawPiece();
+        updateInfoPanel();
+    }
+}
+function aiTick() {
+    if(game && ai && !game.paused && !game.gameOver && ai.enabled) {
+        aiMove();
+    }
+}
+function aiMove() {
+    // For simplicity: just call hard drop if possible
+    game.hardDrop();
+}
+function setupEventListeners() {
+    if(typeof document===undefined) return;
     document.getElementById('start-btn').onclick = function() {
         ai.enable();
-        game.paused = false;
+        if(!gameLoop)gameLoop = setInterval(gameTick,30);
+        if(!aiLoop)aiLoop = setInterval(aiTick,90);
     };
     document.getElementById('pause-btn').onclick = function() {
         game.paused = !game.paused;
     };
     document.getElementById('reset-btn').onclick = function() {
-        game.reset();
-        updateGameUI();
-    };
-    document.addEventListener('keydown', function(e) {
-        if (!game || game.gameOver || game.paused) return;
-        if (e.key === 'ArrowLeft') { game.move(-1, 0); } 
-        else if (e.key === 'ArrowRight') { game.move(1, 0); } 
-        else if (e.key === 'ArrowDown') { game.move(0, 1); } 
-        else if (e.key === ' ') { game.drop(); }
-        else if (e.key === 'ArrowUp') { game.rotate(); }
-        updateGameUI();
-    });
-}
-function runLoops() {
-    clearInterval(gameLoop);
-    clearInterval(aiLoop);
-    gameLoop = setInterval(function() {
-        if (!game || game.paused || game.gameOver) return;
-        if (!ai.enabled) game.move(0,1);
-        else {
-            // Make AI act
-            const move = ai.findBestMove();
-            if (move) {
-                // rotate piece until rotation matches
-                let curRot = 0;
-                while (curRot < move.rotation) {
-                    game.rotate();
-                    curRot++;
-                }
-                game.currentPiece.x = move.x;
-                // drop
-                while (!game.collision(0, 1)) {
-                    game.currentPiece.y++;
-                }
-                game.placePiece();
-            } else {
-                game.move(0,1);
-            }
-        }
-        updateGameUI();
-        if (game.gameOver) { ai.disable(); }
-    }, 400);
-}
-if (typeof window !== 'undefined' && window.document) {
-    window.addEventListener('DOMContentLoaded', function() {
-        setupPlayer();
-        setupProfilePanel();
+        clearInterval(gameLoop); clearInterval(aiLoop);
+        ai.disable();
         startGame();
-        runLoops();
-    });
+    };
 }
+document.addEventListener('DOMContentLoaded',function(){
+    setupPlayer();
+    setupProfilePanel();
+    startGame();
+    setupEventListeners();
+});

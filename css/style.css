@@ -42,6 +42,7 @@ h1 {
     background: #000;
     border-radius: 5px;
     box-shadow: 0 0 0 3px rgba(255,0,0,0.05);
+    position: relative;
 }
 .info-panel {
     display: flex;
@@ -103,9 +104,6 @@ button:disabled {
     cursor: not-allowed;
     transform: none;
 }
-#game-canvas {
-    position: relative;
-}
 .combo-box {
     color: #ffd700;
     font-size: 1.3em;
@@ -140,73 +138,5 @@ button:disabled {
     display: inline-block;
     box-shadow: 0 2px 12px rgba(0,0,0,0.24);
     text-align: left;
-    min-width: 200px;
-    max-width: 275px;
-    color: #fff8e5;
-    font-size: 1.02em;
-    position: relative;
-}
-.leaderboard-panel {
-    margin-top: 30px;
-    background: rgba(22,44,40,0.24);
-    padding: 16px 8px 12px 16px;
-    border-radius: 9px;
-    display: inline-block;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.12);
-    text-align: left;
-    min-width: 220px;
-    max-width: 350px;
-    color: #bbe9ff;
-    margin-left: 26px;
-    vertical-align: top;
-}
-.leaderboard-table {
-    width: 100%;
-    margin-top: 8px;
-    border-collapse: collapse;
-    color: #bbe9ff;
-    font-size: 0.98em;
-}
-.leaderboard-table th, .leaderboard-table td {
-    border-bottom: 1px solid rgba(255,255,255,0.08);
-    padding: 4px 8px 3px 6px;
-}
-.leaderboard-table tr:last-child td {
-    border-bottom: 0;
-}
-.leaderboard-table th {
-    font-weight: bold;
-    background: rgba(170,200,255,0.08);
-}
-.leaderboard-table tr {
-    transition: background 0.18s;
-}
-.leaderboard-table tr:hover {
-    background: rgba(180,255,240,0.08);
-}
-.finding-match {
-    position: fixed;
-    top: 23px;
-    left: 50%;
-    transform: translateX(-50%);
-    background: #272940;
-    color: #f4f698;
-    padding: 10px 26px;
-    border-radius: 8px;
-    font-size: 1.18em;
-    box-shadow: 0 2px 12px #223382b0;
-    z-index: 80;
-}
-#match-result-panel {
-    position: fixed;
-    top: 71px;
-    left: 50%;
-    transform: translateX(-50%);
-    background: #344743;
-    color: #ffd48a;
-    padding: 16px 38px;
-    border-radius: 10px;
-    box-shadow: 0 2px 10px #283b4b88;
-    font-size: 1.15em;
-    z-index: 90;
+    min-width:200px;
 }
