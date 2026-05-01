@@ -82,80 +82,44 @@ function updateProfileUI() {
     if (typeof document === 'undefined' || !document) return;
     const panel = document.getElementById('profile-panel');
     if (!panel) return;
-    panel.innerHTML = `<b>Profile:</b><br>Name: ${player.name}<br>Rating: ${player.rating}<br>Games: ${player.gamesPlayed}`;
+    panel.innerHTML = `<h3>Welcome, ${player ? player.name : 'Guest'}!</h3><div>ID: ${player ? player.id : 'N/A'}</div>`;
 }
-
-function setupGame() {
-    game = new TetrisGame();
-    renderer = new Renderer(
-        document.getElementById('game-canvas'),
-        document.getElementById('next-canvas'),
-        game
-    );
-    ai = new AIPlayer(game);
-    document.getElementById('score').textContent = game.score;
-    document.getElementById('lines').textContent = 'Lines: ' + game.lines;
-    document.getElementById('level').textContent = 'Level: ' + game.level;
-    document.getElementById('combo').textContent = game.comboCounter;
-    document.getElementById('max-combo').textContent = 'Max Combo: ' + game.maxCombo;
-    renderer.drawGrid();
-    renderer.drawPiece();
+function updateStatsUI() {
+    if (typeof document === 'undefined') return;
+    document.getElementById('score').textContent = game ? game.score : 0;
+    document.getElementById('lines').textContent = 'Lines: ' + (game ? game.lines : 0);
+    document.getElementById('level').textContent = 'Level: ' + (game ? game.level : 1);
+    document.getElementById('combo').textContent = game ? game.comboCounter : 0;
+    document.getElementById('max-combo').textContent = 'Max Combo: ' + (game ? game.maxCombo : 0);
 }
-
-function startGameLoop() {
-    if (gameLoop) clearInterval(gameLoop);
-    gameLoop = setInterval(function(){
-        if (!game.paused && !game.gameOver) {
-            game.step();
-            renderer.drawGrid();
-            renderer.drawPiece();
-            document.getElementById('score').textContent = game.score;
-            document.getElementById('lines').textContent = 'Lines: ' + game.lines;
-            document.getElementById('level').textContent = 'Level: ' + game.level;
-            document.getElementById('combo').textContent = game.comboCounter;
-            document.getElementById('max-combo').textContent = 'Max Combo: ' + game.maxCombo;
-        }
-    }, 32);
-}
-function startAILoop() {
-    if (aiLoop) clearInterval(aiLoop);
-    aiLoop = setInterval(function(){
-        if(ai && ai.enabled && !game.paused && !game.gameOver){
-            ai.playMove();
-        }
-    }, 32);
-}
-function setupControls() {
-    document.getElementById('start-btn').onclick = function() {
-        ai.enable();
-        startAILoop();
-    };
-    document.getElementById('pause-btn').onclick = function() {
-        game.paused = !game.paused;
-    };
-    document.getElementById('reset-btn').onclick = function() {
-        game.reset();
+function startGame() {
+    game = new window.TetrisGame();
+    ai = new window.AIPlayer(game);
+    renderer = new window.Renderer(document.getElementById('game-canvas'), document.getElementById('next-canvas'), game);
+    updateStatsUI();
+    function updateLoop() {
+        game.update();
         renderer.drawGrid();
         renderer.drawPiece();
-        document.getElementById('score').textContent = game.score;
-        document.getElementById('lines').textContent = 'Lines: ' + game.lines;
-        document.getElementById('max-combo').textContent = 'Max Combo: ' + game.maxCombo;
-    };
-}
-function setupThemeSystem() {
-    if (typeof setupThemePanel !== 'undefined') {
-        setupThemePanel();
+        updateStatsUI();
+        setTimeout(updateLoop, 25);
     }
-    // Board bg sync
-    if (typeof TetrisTheme !== 'undefined') {
-        document.body.style.background = TetrisTheme.currentTheme().boardBg || '#000';
-    }
+    updateLoop();
 }
-window.onload = function() {
+document.addEventListener('DOMContentLoaded', function () {
     setupPlayer();
     setupProfilePanel();
-    setupGame();
-    setupControls();
-    startGameLoop();
-    setupThemeSystem();
-};
+    startGame();
+    const startBtn = document.getElementById('start-btn');
+    const pauseBtn = document.getElementById('pause-btn');
+    const resetBtn = document.getElementById('reset-btn');
+    startBtn.onclick = function () {
+        ai.enable();
+    };
+    pauseBtn.onclick = function () {
+        ai.disable();
+    };
+    resetBtn.onclick = function () {
+        startGame();
+    };
+});
