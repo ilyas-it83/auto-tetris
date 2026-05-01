@@ -1,50 +1,68 @@
-// Simple test for the TetrisGame garbage system
-function assert(condition, msg) {
-    if (!condition) throw new Error(msg);
+// tests/garbage-system-test.js
+// Simple assert test runner for Tetris garbage system
+
+function assert(cond, msg) {
+    if (!cond) throw new Error(msg || "Assertion failed");
 }
 
-function testGarbageSendFormula() {
-    const game = new TetrisGame();
-
-    // Simulate lockPiece with different line clears (not really dropping pieces)
-    game.garbageQueue = 5;
-    // 1 line clear
-    let r1 = game.checkLineClear({});
-    assert(r1.sendGarbage === 0, 'Single line clear sends 0 garbage');
-    // 2 line clear
-    game.comboCounter = 0;
-    r1 = { ...r1, linesCleared: 2 };
-    let send2 = new TetrisGame();
-    send2.comboCounter = 1;
-    let r2 = send2.checkLineClear({});
-    r2.linesCleared = 2;
-    assert((r2.sendGarbage === 1 || r2.sendGarbage >= 1), 'Double line clear sends at least 1 garbage');
-    // 3 line clear
-    let send3 = new TetrisGame();
-    send3.comboCounter = 1;
-    let r3 = send3.checkLineClear({});
-    r3.linesCleared = 3;
-    assert((r3.sendGarbage === 2 || r3.sendGarbage >= 2), 'Triple line clear sends at least 2 garbage');
-    // 4 line clear
-    let send4 = new TetrisGame();
-    send4.comboCounter = 1;
-    let r4 = send4.checkLineClear({});
-    r4.linesCleared = 4;
-    assert((r4.sendGarbage === 4 || r4.sendGarbage >= 4), 'Tetris sends at least 4 garbage');
-    // T-spin mini
+function stubGame() {
     let g = new TetrisGame();
-    g.comboCounter = 1;
-    let tmini = g.checkLineClear({rotated:true});
-    tmini.linesCleared = 0;
-    assert((tmini.sendGarbage === 1 || tmini.sendGarbage >= 1), 'T-spin mini sends at least 1 garbage');
-    // Combo
-    let comboGame = new TetrisGame();
-    comboGame.comboCounter = 3;
-    comboGame.lastClearType = 'multi';
-    let comboRes = comboGame.checkLineClear({});
-    comboRes.linesCleared = 2;
-    assert((comboRes.sendGarbage >= 2), 'Combo multiplier increases garbage (actual: ' + comboRes.sendGarbage + ")");
-    console.log('All send formula tests passed.');
+    g.grid = g.createGrid();
+    return g;
 }
 
-testGarbageSendFormula();
+function testGarbageFormula() {
+    let g = stubGame();
+    // Non-T-spin clears
+    assert(g.garbageAmount(1, false, false) === 0, "1 line clear should send 0 garbage");
+    assert(g.garbageAmount(2, false, false) === 1, "2 line clear should send 1 garbage");
+    assert(g.garbageAmount(3, false, false) === 2, "3 line clear should send 2 garbage");
+    assert(g.garbageAmount(4, false, false) === 4, "Tetris clear should send 4 garbage");
+
+    // T-spin
+    assert(g.garbageAmount(1, true, true) === 1, "T-spin Mini should send 1 garbage");
+    assert(g.garbageAmount(1, true, false) === 2, "T-spin Single should send 2 garbage");
+    assert(g.garbageAmount(2, true, false) === 4, "T-spin Double should send 4 garbage");
+    assert(g.garbageAmount(3, true, false) === 6, "T-spin Triple should send 6 garbage");
+}
+
+function testGarbageQueueReception() {
+    let g = stubGame();
+    assert(g.garbageQueue === 0, "Initial garbage queue == 0");
+    g.receiveGarbage(4);
+    assert(g.garbageQueue === 4, "Receiving garbage adds to queue");
+}
+
+function testAddGarbageLinesRandomHole() {
+    let g = stubGame();
+    g.grid = g.createGrid();
+    g.addGarbageLines(2);
+    let lastRow = g.grid[g.rows-1];
+    let lastRowHoles = lastRow.reduce((a, c) => a + (c === 0 ? 1 : 0), 0);
+    assert(lastRowHoles === 1, "Each garbage row should have exactly 1 hole");
+}
+
+function testComboBonusGarbage() {
+    let g = stubGame();
+    assert(g.comboGarbageAmount(0) === 0, "Combo 0 = 0");
+    assert(g.comboGarbageAmount(1) === 1, "Combo 1 = 1");
+    assert(g.comboGarbageAmount(2) === 1, "Combo 2 = 1");
+    assert(g.comboGarbageAmount(3) === 2, "Combo 3 = 2");
+    assert(g.comboGarbageAmount(4) === 4, "Combo 4 = 4");
+    assert(g.comboGarbageAmount(20) === 4, "Combo >=4 = 4");
+}
+
+function runGarbageSystemTests() {
+    console.log('Tetris Garbage System Tests');
+    testGarbageFormula();
+    testGarbageQueueReception();
+    testAddGarbageLinesRandomHole();
+    testComboBonusGarbage();
+    console.log('All garbage system tests passed!');
+}
+
+if (typeof window === 'undefined') {
+    // Node.js
+    global.TetrisGame = require('../js/game.js').TetrisGame;
+    runGarbageSystemTests();
+}

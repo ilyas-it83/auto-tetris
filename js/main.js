@@ -70,10 +70,10 @@ function drawRatingHistoryGraph() {
     ctx.lineWidth = 2;
     ctx.beginPath();
     for (let i = 0; i < hist.length; i++) {
-        let x = padding + i * (w - 2*padding) / (hist.length-1);
+        let x = padding + i * (w - 2 * padding) / (hist.length - 1);
         let y;
-        if (maxR === minR) y = h/2;
-        else y = h - padding - (hist[i].rating - minR) * (h - 2*padding) / (maxR - minR);
+        if (maxR === minR) y = h / 2;
+        else y = h - padding - (hist[i].rating - minR) * (h - 2 * padding) / (maxR - minR);
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
     }
@@ -81,170 +81,95 @@ function drawRatingHistoryGraph() {
     // Draw points
     ctx.fillStyle = '#ffd700';
     for (let i = 0; i < hist.length; i++) {
-        let x = padding + i * (w - 2*padding) / (hist.length-1);
+        let x = padding + i * (w - 2 * padding) / (hist.length - 1);
         let y;
-        if (maxR === minR) y = h/2;
-        else y = h - padding - (hist[i].rating - minR) * (h - 2*padding) / (maxR - minR);
+        if (maxR === minR) y = h / 2;
+        else y = h - padding - (hist[i].rating - minR) * (h - 2 * padding) / (maxR - minR);
         ctx.beginPath();
-        ctx.arc(x, y, 3, 0, Math.PI*2);
+        ctx.arc(x, y, 3.3, 0, 2 * Math.PI);
         ctx.fill();
     }
-    // Y-axis labels
-    ctx.font = '11px Arial';
-    ctx.fillStyle = '#fff';
-    ctx.fillText(maxR, 2, 13);
-    ctx.fillText(minR, 2, h - 3);
 }
 
-function updateLeaderboardUI() {
-    let lb = document.getElementById('leaderboard-panel');
-    if (!lb) {
-        lb = document.createElement('div');
-        lb.id = 'leaderboard-panel';
-        lb.className = 'profile-panel';
-        document.body.appendChild(lb);
-    }
-    let rows = leaderboard.top(10).map((p, i) => `<tr><td>${i+1}</td><td>${p.name}</td><td>${p.rating}</td></tr>`).join('');
-    lb.innerHTML = `
-    <h3 style="margin-bottom:10px">Leaderboard (ELO)</h3>
-    <table style="width:100%;font-size:1em;color:#fff;text-shadow:1px 1px 2px #222">
-    <tr><th>#</th><th>Name</th><th>Rating</th></tr>
-    ${rows}
-    </table>
-    `;
-}
-
-function init() {
-    const gameCanvas = document.getElementById('game-canvas');
-    const nextCanvas = document.getElementById('next-canvas');
+function mainInit() {
     game = new TetrisGame();
     ai = new AIPlayer(game);
-    renderer = new Renderer(gameCanvas, nextCanvas, game);
-    setupControls();
+    renderer = new Renderer(
+        document.getElementById('game-canvas'),
+        document.getElementById('next-canvas'),
+        game
+    );
+    // Event listeners
+    document.getElementById('start-btn').onclick = () => {
+        ai.enable();
+        game.paused = false;
+    };
+    document.getElementById('pause-btn').onclick = () => {
+        ai.disable();
+        game.paused = true;
+    };
+    document.getElementById('reset-btn').onclick = () => {
+        game.reset();
+        ai.disable();
+    };
     setupPlayer();
     setupProfilePanel();
-    renderer.render();
-    renderer.updateStats();
-    // Demonstration: periodically send incoming garbage (single-player, for testing visual queue)
-    if (garbageTestInterval) clearInterval(garbageTestInterval);
-    garbageTestInterval = setInterval(() => {
-        if (!game.paused && !game.gameOver) {
-            // For garbage queue, send 1 or 2 lines every 3 seconds
-            game.garbageQueue += Math.floor(Math.random() * 2);
-        }
-    }, 3000);
-    // Matchmaking
-    queue = new MatchmakingQueue();
-    setInterval(() => {
-        queue.tick();
-        let match = queue.popMatch();
-        if (match) {
-            // For online: trigger match start
-            startMatch(match[0], match[1]);
-        }
-    }, 1000);
-    updateLeaderboardUI();
+    startGameLoop();
+    startAILoop();
 }
 
-function setupControls() {
-    const startBtn = document.getElementById('start-btn');
-    const pauseBtn = document.getElementById('pause-btn');
-    const resetBtn = document.getElementById('reset-btn');
-    startBtn.addEventListener('click', () => {
-        if (!gameLoop) {
-            startGame();
-            startBtn.textContent = 'Stop AI';
-        } else {
-            stopGame();
-            startBtn.textContent = 'Start AI';
-        }
-    });
-    pauseBtn.addEventListener('click', () => {
-        if (gameLoop) {
-            game.paused = !game.paused;
-            pauseBtn.textContent = game.paused ? 'Resume' : 'Pause';
-        }
-    });
-    resetBtn.addEventListener('click', () => {
-        stopGame();
-        game.reset();
-        renderer.render();
-        renderer.updateStats();
-        document.getElementById('start-btn').textContent = 'Start AI';
-        pauseBtn.textContent = 'Pause';
-        if (garbageTestInterval) clearInterval(garbageTestInterval);
-    });
-}
+document.addEventListener('DOMContentLoaded', mainInit);
 
-function startGame() {
-    ai.enable();
-    game.paused = false;
-    gameLoop = setInterval(() => {
+// ---- Game Loops ----
+function startGameLoop() {
+    let lastTimestamp = 0;
+    let fallInterval = 600; // ms per fall (speed up per lvl)
+    function loop(ts) {
+        if (!lastTimestamp) lastTimestamp = ts;
+        const elapsed = ts - lastTimestamp;
         if (!game.paused && !game.gameOver) {
-            game.update();
-            renderer.render();
-            renderer.updateStats();
-        }
-    }, Math.max(60, 500 - game.level * 30));
-    aiLoop = setInterval(() => {
-        if (ai.enabled && !game.paused && !game.gameOver) {
-            let move = ai.findBestMove();
-            if (move) {
-                ai.makeMove(move);
+            if (elapsed > fallInterval) {
+                if (!game.softDrop()) {
+                    // piece locked and placed
+                }
+                lastTimestamp = ts;
+                updateStatsUI();
             }
         }
-    }, 25);
-}
-
-function stopGame() {
-    ai.disable();
-    if (gameLoop) clearInterval(gameLoop);
-    if (aiLoop) clearInterval(aiLoop);
-    gameLoop = null;
-    aiLoop = null;
-}
-
-function startMatch(p1, p2) {
-    // For this demo, simulate a game and update ELO for both
-    // In real, launch 2 Tetris boards and pit them
-    let result = simulateMatch(p1, p2);
-    let r1 = Elo.newRating(p1, p2, result[0]);
-    let r2 = Elo.newRating(p2, p1, result[1]);
-    p1.updateRating(r1);
-    p2.updateRating(r2);
-    updateProfileUI();
-    updateLeaderboardUI();
-}
-// Simulate match result: return [score1, score2], 1=win 0=lose 0.5=draw
-function simulateMatch(p1, p2) {
-    // For pure demo, winner is random but ELO-biased
-    const delta = p1.rating - p2.rating;
-    let exp1 = Elo.expected(p1.rating, p2.rating);
-    let winProb1 = exp1;
-    let rand = Math.random();
-    if (rand < winProb1 - 0.01) return [1,0];
-    if (rand > winProb1 + 0.01) return [0,1];
-    return [0.5,0.5]; // draw
-}
-
-// Add join/leave matchmaking demo buttons
-document.addEventListener('DOMContentLoaded', () => {
-    init();
-    // Demo: allow local player to join matchmaking queue
-    let joinBtn = document.createElement('button');
-    joinBtn.textContent = 'Enter Matchmaking';
-    joinBtn.style = 'margin:12px 4px 0 4px;';
-    joinBtn.id = 'join-matchmaking-btn';
-    document.body.appendChild(joinBtn);
-    joinBtn.onclick = () => {
-        if (queue.waitingPlayers.includes(player)) {
-            queue.leave(player);
-            joinBtn.textContent = 'Enter Matchmaking';
-        } else {
-            queue.join(player);
-            joinBtn.textContent = 'Leave Matchmaking';
+        // --- Garbage animation effect ---
+        game.updateGarbageEffects();
+        if (game.garbageRisingEvent) {
+            if (game.garbageAnimTime === 0) {
+                // Play sound effect here if wanted
+            }
         }
-    };
-    // Show leaderboard always
-    updateLeaderboardUI();
-});
+        // Handle incoming garbage
+        if (game.garbageQueue > 0 && !game.garbageRisingEvent) {
+            game.processIncomingGarbage();
+        }
+        // Rendering
+        renderer.drawGrid();
+        renderer.drawGhost();
+        renderer.drawPiece();
+        renderer.drawNext();
+        requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+}
+
+function startAILoop() {
+    // Let AI act every few ms
+    aiLoop = setInterval(() => {
+        if (!game.paused && !game.gameOver && ai.enabled) {
+            ai.findBestMove();
+        }
+    }, 35);
+}
+
+function updateStatsUI() {
+    document.getElementById('score').textContent = game.score;
+    document.getElementById('lines').textContent = 'Lines: ' + game.lines;
+    document.getElementById('level').textContent = 'Level: ' + game.level;
+    document.getElementById('combo').textContent = game.comboCounter;
+    document.getElementById('max-combo').textContent = 'Max Combo: ' + game.maxCombo;
+}
