@@ -1,7 +1,5 @@
 // game.js
-// Export for test harness compatibility (e.g., window.TetrisGame or module.exports)
 (function(global) {
-
 class TetrisGame {
     constructor() {
         this.cols = 10;
@@ -17,204 +15,174 @@ class TetrisGame {
         this.paused = false;
         // Combo System
         this.comboCounter = 0; // Consecutive line clear streak: resets on no clear
-        this.maxCombo = 0; // Highest combo achieved
-        this.comboBreak = false; // True if combo broke last drop
-        this.lastComboWas = 0; // Last combo value for feedback
+        this.maxCombo = 0;
+        this.comboBreak = false;
+        this.lastComboWas = 0;
         this.comboEffectTimer = 0;
         this.comboMilestone = false;
         this.comboScoreTable = [0, 50, 100, 150]; // [none, 1, 2, 3+]
         this.comboAudio = null;
-        this.comboDisplayTimer = 0; // ms remaining for combo effect display
-        this.comboMilestones = [2, 3, 5, 10]; // Milestones for feedback
+        this.comboDisplayTimer = 0;
+        this.comboMilestones = [2, 3, 5, 10];
         this.comboEffectType = '';
         // Garbage System
-        this.garbageQueue = 0; // Incoming garbage lines
-        this.pendingSentGarbage = 0; // Outgoing garbage (for visual notification)
-        this.visualIncomingGarbage = 0; // for rendering
+        this.garbageQueue = 0;
+        this.pendingSentGarbage = 0;
+        this.visualIncomingGarbage = 0;
         this.visualOutgoingGarbage = 0;
-        this.garbageRisingEvent = false; // Used for animation
+        this.garbageRisingEvent = false;
         this.garbageRiseTimer = 0;
         this.garbageRiseRows = [];
         this.garbageVisualBarTimer = 0;
         this.garbageCancelTimer = 0;
         this.garbageComboMultiplier = 0;
-        this.lastClearType = null; // e.g., 'tetris', 'tspin', 'normal'
+        this.lastClearType = null;
         this.lastWasTSpin = false;
         this.lastWasMini = false;
-        this.comboGarbage = 0; // last combo multiplier
+        this.comboGarbage = 0;
         this.isMultiplayer = false;
-        // Piece definitions
         this.pieces = {
-            I: { shape: [[1, 1, 1, 1]], color: '#00ffff' },
-            O: { shape: [[1, 1], [1, 1]], color: '#ffff00' },
-            T: { shape: [[0, 1, 0], [1, 1, 1]], color: '#ff00ff' },
-            S: { shape: [[0, 1, 1], [1, 1, 0]], color: '#00ff00' },
-            Z: { shape: [[1, 1, 0], [0, 1, 1]], color: '#ff0000' },
-            J: { shape: [[1, 0, 0], [1, 1, 1]], color: '#0000ff' },
-            L: { shape: [[0, 0, 1], [1, 1, 1]], color: '#ffa500' }
+            I: { shape: [[1,1,1,1]], color: '#00ffff', type: 'I' },
+            O: { shape: [[1,1], [1,1]], color: '#ffff00', type: 'O' },
+            T: { shape: [[0,1,0], [1,1,1]], color: '#ff00ff', type: 'T' },
+            S: { shape: [[0,1,1], [1,1,0]], color: '#00ff00', type: 'S' },
+            Z: { shape: [[1,1,0], [0,1,1]], color: '#ff0000', type: 'Z' },
+            J: { shape: [[1,0,0], [1,1,1]], color: '#0000ff', type: 'J' },
+            L: { shape: [[0,0,1], [1,1,1]], color: '#ffa500', type: 'L' }
         };
     }
-
     createGrid() {
         var grid = [];
-        for (var row = 0; row < this.rows; row++) {
-            var arr = [];
-            for (var col = 0; col < this.cols; col++) arr.push(0);
+        for(var row=0;row<this.rows;row++){
+            var arr=[]; for(var col=0;col<this.cols;col++)arr.push(0);
             grid.push(arr);
         }
         return grid;
     }
-
-    // Place the current piece; call this when the piece lands
+    reset() {
+        this.grid = this.createGrid();
+        this.score = 0;
+        this.lines = 0;
+        this.level = 1;
+        this.gameOver = false;
+        this.paused = false;
+        this.maxCombo = 0;
+        this.comboCounter = 0;
+        this.comboBreak = false;
+        this.currentPiece = this.randomPiece();
+        this.nextPiece = this.randomPiece();
+    }
+    randomPiece() {
+        const types = Object.keys(this.pieces);
+        const t = types[Math.floor(Math.random()*types.length)];
+        const pdef = this.pieces[t];
+        // shallow copy, but fit for immutable updates here
+        return {
+            ...pdef,
+            x: Math.floor(this.cols/2) - Math.ceil(pdef.shape[0].length/2),
+            y: 0
+        };
+    }
+    spawnPiece() {
+        this.currentPiece = this.nextPiece || this.randomPiece();
+        this.nextPiece = this.randomPiece();
+        this.currentPiece.x = Math.floor(this.cols/2) - Math.ceil(this.currentPiece.shape[0].length/2);
+        this.currentPiece.y = 0;
+        if(this.collision(0,0)){
+            this.gameOver = true;
+        }
+    }
+    collision(dx=0, dy=0, shapeOverride) {
+        const p = this.currentPiece;
+        const shape = shapeOverride || p.shape;
+        for(let row=0;row<shape.length;row++){
+            for (let col=0;col<shape[row].length;col++) {
+                if (!shape[row][col]) continue;
+                let x = p.x + col + dx,
+                    y = p.y + row + dy;
+                if (x<0 || x>=this.cols || y>=this.rows)
+                    return true;
+                if (y>=0 && this.grid[y][x]) return true;
+            }
+        }
+        return false;
+    }
+    rotate() {
+        if (!this.currentPiece) return;
+        const shape = this.currentPiece.shape;
+        // Rotate right
+        const rotated = [];
+        for(let c=0;c<shape[0].length;c++){
+            let newRow = [];
+            for(let r=shape.length-1;r>=0;r--){
+                newRow.push(shape[r][c]);
+            }
+            rotated.push(newRow);
+        }
+        if (!this.collision(0,0,rotated)) {
+            this.currentPiece.shape = rotated;
+        }
+    }
+    move(dx, dy) {
+        if (!this.currentPiece) return;
+        if(!this.collision(dx,dy)){
+            this.currentPiece.x += dx;
+            this.currentPiece.y += dy;
+        }
+    }
+    drop() {
+        if (!this.currentPiece) return;
+        while (!this.collision(0, 1)) {
+            this.currentPiece.y++;
+        }
+        this.placePiece();
+    }
     placePiece() {
         var linesCleared = 0;
         if (!this.currentPiece) return;
-        for (var row = 0; row < this.currentPiece.shape.length; row++) {
-            for (var col = 0; col < this.currentPiece.shape[row].length; col++) {
-                if (this.currentPiece.shape[row][col]) {
-                    var x = this.currentPiece.x + col;
-                    var y = this.currentPiece.y + row;
-                    if (y < 0 || y >= this.rows || x < 0 || x >= this.cols) continue;
-                    this.grid[y][x] = this.currentPiece.color;
+        for (var row=0; row<this.currentPiece.shape.length; row++) {
+            for(var col=0; col<this.currentPiece.shape[row].length; col++){
+                if(this.currentPiece.shape[row][col]){
+                    let x = this.currentPiece.x + col,
+                        y = this.currentPiece.y + row;
+                    if (x>=0 && x<this.cols && y>=0 && y<this.rows) {
+                        this.grid[y][x] = this.currentPiece.color;
+                    }
                 }
             }
         }
-        // Check for line clears
-        var clearedRows = [];
-        for (var row = 0; row < this.rows; row++) {
-            if (this.grid[row].every(cell => cell !== 0)) {
-                clearedRows.push(row);
-            }
+        // Check lines
+        let lines=[];
+        for (let r=0;r<this.rows;r++) {
+            if (this.grid[r].every(cell=>cell!==0)) lines.push(r);
         }
-        linesCleared = clearedRows.length;
-        if (linesCleared > 0) {
+        linesCleared = lines.length;
+        lines.forEach(idx=>{
+            this.grid.splice(idx,1);
+            this.grid.unshift(new Array(this.cols).fill(0));
+        });
+        if(linesCleared>
+0) {
             this.lines += linesCleared;
-            // Remove cleared lines
-            for (var i = clearedRows.length - 1; i >= 0; i--) {
-                this.grid.splice(clearedRows[i], 1);
-            }
-            while (this.grid.length < this.rows) {
-                var arr = [];
-                for (var col = 0; col < this.cols; col++) arr.push(0);
-                this.grid.unshift(arr);
-            }
-            // Scoring (classic Tetris: single/double/triple/tetris, not relevant for combo)
-            this.score += linesCleared * 100;
-            // Combo System
-            this.incrementCombo(linesCleared);
-        } else {
-            this.breakCombo();
-        }
-        this.currentPiece = null;
-    }
-
-    incrementCombo(linesCleared) {
-        if (linesCleared > 0) {
+            // Combo system:
             this.comboCounter++;
-            if (this.comboCounter > this.maxCombo) {
-                this.maxCombo = this.comboCounter;
-            }
-            // Score combo bonus
-            let bonus = 0;
-            if (this.comboCounter === 1) bonus = this.comboScoreTable[1];
-            else if (this.comboCounter === 2) bonus = this.comboScoreTable[2];
-            else if (this.comboCounter >= 3) bonus = this.comboScoreTable[3];
-            this.score += bonus;
+            if(this.comboCounter>this.maxCombo) this.maxCombo = this.comboCounter;
             this.comboBreak = false;
             this.lastComboWas = this.comboCounter;
-            // Combo effect state (show visual/audio for milestones)
-            if (this.comboMilestones.indexOf(this.comboCounter) !== -1 || this.comboCounter >= 3) {
-                this.comboMilestone = true;
-                this.comboEffectType = 'milestone';
-                this.comboDisplayTimer = 1000; // ms (example)
-            } else {
-                this.comboMilestone = false;
-                this.comboEffectType = 'normal';
-                this.comboDisplayTimer = 700; // ms
+        } else {
+            this.comboBreak = this.comboCounter>0;
+            if(this.comboCounter>0){
+                this.lastComboWas = this.comboCounter;
             }
-            // Multiplayer garbage
-            if (this.isMultiplayer) {
-                let garbageToSend = Math.floor(this.comboCounter / 2);
-                if (garbageToSend > 0) {
-                    this.pendingSentGarbage += garbageToSend;
-                    this.visualOutgoingGarbage = garbageToSend;
-                    this.comboGarbage = garbageToSend;
-                    // Callback to actual multiplayer networking would go here
-                }
-            }
-            // Play combo milestone sound
-            if (typeof document !== 'undefined') {
-                let snd = document.getElementById('combo-sound');
-                if (snd) {
-                    snd.currentTime = 0;
-                    snd.play();
-                }
-            }
+            this.comboCounter = 0;
         }
-        this.updateComboUI(); // always update
+        this.score += 100*linesCleared;
+        this.level = 1 + Math.floor(this.lines/10);
+        this.spawnPiece();
     }
-
-    breakCombo() {
-        if (this.comboCounter > 0) {
-            this.comboBreak = true;
-            this.lastComboWas = this.comboCounter;
-        }
-        this.comboCounter = 0;
-        this.comboMilestone = false;
-        this.comboEffectType = '';
-        this.comboDisplayTimer = 0;
-        this.comboGarbage = 0;
-        this.updateComboUI();
-    }
-
-    updateComboUI() {
-        if (typeof document !== 'undefined') {
-            let el = document.getElementById('combo');
-            if (el) el.innerText = this.comboCounter;
-            let maxEl = document.getElementById('max-combo');
-            if (maxEl) maxEl.innerText = 'Max Combo: ' + this.maxCombo;
-            // Combo effect div for feedback
-            let comboFx = document.getElementById('combo-effect');
-            if (comboFx) {
-                if (this.comboCounter > 1 && this.comboDisplayTimer > 0 && (this.comboMilestone || this.comboEffectType === 'normal')) {
-                    comboFx.style.display = 'block';
-                    comboFx.innerText = 'Combo x' + this.comboCounter + (this.comboMilestone ? '!' : '');
-                    comboFx.style.color = this.comboMilestone ? '#ffd700' : '#00ffa0';
-                    comboFx.style.textShadow = this.comboMilestone ? '0 0 16px #ffd700, 2px 2px 8px #222' : '0 0 8px #00ffa0';
-                } else {
-                    comboFx.style.display = 'none';
-                }
-            }
-        }
-    }
-
-    // Call every frame in main loop
-    tickComboDisplay(dt) {
-        if (this.comboDisplayTimer && this.comboDisplayTimer > 0) {
-            this.comboDisplayTimer -= dt;
-            if (this.comboDisplayTimer <= 0 && typeof document !== 'undefined') {
-                let comboFx = document.getElementById('combo-effect');
-                if (comboFx) comboFx.style.display = 'none';
-            }
-        }
-    }
-
-    // For multiplayer, call on garbage sent/received
-    receiveGarbage(numRows) {
-        this.garbageQueue += numRows;
-        this.visualIncomingGarbage = numRows;
-    }
-    
-    // Other original TetrisGame engine methods: move, rotate, collision, newPiece, etc.
-    // ...
-    // To preserve backward compatibility, other methods remain unchanged...
 }
-
-if (typeof window !== "undefined") {
-    window.TetrisGame = TetrisGame;
+if (typeof global !== 'undefined') {
+    global.TetrisGame = TetrisGame;
+    if (typeof module !== 'undefined' && module.exports) module.exports = TetrisGame;
 }
-if (typeof module !== "undefined" && module.exports) {
-    module.exports = TetrisGame;
-}
-
-})(typeof global !== "undefined" ? global : window);
+})(typeof window !== 'undefined' ? window : this);

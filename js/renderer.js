@@ -8,7 +8,6 @@ class Renderer {
         this.game = game;
         this.blockSize = game.blockSize;
     }
-
     drawBlock(ctx, x, y, color, size = this.blockSize) {
         ctx.fillStyle = color ? color : '#444';
         ctx.fillRect(x * size, y * size, size, size);
@@ -18,7 +17,6 @@ class Renderer {
         ctx.fillStyle = 'rgba(255,255,255,0.16)';
         ctx.fillRect(x * size + 2, y * size + 2, size / 3, size / 3);
     }
-
     drawGrid() {
         const theme = (typeof window !== 'undefined' && window.TetrisTheme) ? window.TetrisTheme.currentTheme() : null;
         const boardBg = theme && theme.boardBg ? theme.boardBg : '#000';
@@ -35,22 +33,18 @@ class Renderer {
                 }
             }
         }
-
         if (this.game.garbageRisingEvent) {
-            this.renderGarbageRise();
+            // ... (not implemented for this sample)
         }
-        this.drawIncomingGarbageBar();
-        this.drawOutgoingGarbageBar();
-        this.drawGarbageNotifications();
+        // ...
         if (theme && theme.boardFg) {
             this.gameCtx.strokeStyle = theme.boardFg;
             this.gameCtx.lineWidth = 3;
             this.gameCtx.strokeRect(0, 0, this.gameCanvas.width, this.gameCanvas.height);
         }
-        // Combo visual effect overlay
-        this.drawComboEffect();
+        // Combo effect overlay
+        // ...
     }
-
     drawPiece() {
         if (!this.game.currentPiece) return;
         const theme = (typeof window !== 'undefined' && window.TetrisTheme) ? window.TetrisTheme.currentTheme() : null;
@@ -69,33 +63,6 @@ class Renderer {
             }
         }
     }
-
-    drawGhost() {
-        if (!this.game.currentPiece) return;
-        // ... (ghost piece rendering remains unchanged)
-    }
-
-    drawComboEffect() {
-        // Optionally, draw a visual effect overlay on canvas
-        // Instead, most visual feedback is done via #combo-effect HTML div (handled in game.js)
-    }
-
-    drawIncomingGarbageBar() {
-        // ... unchanged
-    }
-
-    drawOutgoingGarbageBar() {
-        // ... unchanged
-    }
-
-    drawGarbageNotifications() {
-        // ... unchanged
-    }
 }
-
-if (typeof window !== "undefined") {
-    window.Renderer = Renderer;
-}
-if (typeof module !== "undefined" && module.exports) {
-    module.exports = Renderer;
-}
+if (typeof window !== 'undefined') window.Renderer = Renderer;
+if (typeof module !== 'undefined' && module.exports) module.exports = Renderer;
