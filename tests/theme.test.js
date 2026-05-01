@@ -1,40 +1,37 @@
 // tests/theme.test.js
-function assert(condition, msg) {
-    if (!condition) throw new Error(msg || 'Assertion failed');
-}
-
-// Basic test for theme system
-function testDefaultTheme() {
-    const defaultTheme = window.TetrisTheme.currentTheme();
-    assert(defaultTheme.boardBg === '#000', 'Default boardBg should be #000');
-    assert(typeof defaultTheme.pieces === 'object', 'Default theme has pieces property');
-    assert(defaultTheme.pieces.I === '#00ffff', 'Default I color is #00ffff');
-}
-function testThemeStorage() {
-    const tempTheme = {
-        name: 'Test',
-        boardBg: '#888888',
-        boardFg: '#222222',
-        pieces: { I:'#123456', O:'#654321', T:'#abcdef', S:'#fedcba', Z:'#112233', J:'#334455', L:'#556677' }
-    };
-    window.TetrisTheme.setTheme(tempTheme);
-    const loaded = JSON.parse(localStorage.getItem('tetrisTheme'));
-    assert(loaded.boardBg === '#888888', 'Theme storage boardBg matches');
-    assert(loaded.pieces.I === '#123456', 'Theme storage I color matches');
-    window.TetrisTheme.resetTheme();
-}
-function testExportImport() {
-    const theme = window.TetrisTheme.currentTheme();
-    const json = JSON.stringify(theme);
-    const imported = JSON.parse(json);
-    assert(imported.boardBg === theme.boardBg, 'Export/import boardBg matches');
-    assert(imported.pieces.I === theme.pieces.I, 'Export/import I matches');
-}
-function runAllThemeTests() {
-    testDefaultTheme();
-    testThemeStorage();
-    testExportImport();
-    console.log('All theme tests passed!');
-}
-
-runAllThemeTests();
+(function(){
+  function assert(cond, msg) { if(!cond) throw new Error('Theme test failed: '+msg); }
+  const {TetrisTheme} = window;
+  // Presets available
+  assert(TetrisTheme.presets.Classic, 'Classic preset missing');
+  assert(TetrisTheme.presets.Neon, 'Neon preset missing');
+  // Default theme loads
+  let def = TetrisTheme.currentTheme();
+  assert(def.boardBg && def.pieceColors.I, 'Default theme missing color values');
+  // Setting, reset, export/import
+  let neon = TetrisTheme.presets.Neon;
+  TetrisTheme.setTheme(neon);
+  assert(TetrisTheme.currentTheme().name === 'Neon', 'Theme apply failed');
+  // Export/import
+  let exported = TetrisTheme.exportJSON();
+  assert(exported.includes('Neon'), 'Export JSON failed');
+  let ok = TetrisTheme.importJSON(exported);
+  assert(ok, 'Import JSON failed');
+  // Reset
+  TetrisTheme.reset();
+  assert(TetrisTheme.currentTheme().name === 'Classic', 'Reset failed');
+  // Custom theme
+  let custom = {
+    name: 'Custom',
+    pieceColors: {
+      I: "#123456", O: "#abcdef", T: "#654321", S: "#ccc111", Z: "#aa3333", J: "#33aabb", L: "#fff333"
+    },
+    boardBg: "#111111",
+    boardFg: "#eeeeee"
+  };
+  TetrisTheme.setTheme(custom);
+  assert(TetrisTheme.currentTheme().boardBg === "#111111", 'Custom theme not applied');
+  // Validate theme system
+  assert(TetrisTheme.presets.Monochrome.pieceColors.L === '#555', 'Preset color mismatch');
+  console.log('All theme system tests passed!');
+})();

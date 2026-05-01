@@ -82,85 +82,81 @@ function updateProfileUI() {
     if (typeof document === 'undefined' || !document) return;
     const panel = document.getElementById('profile-panel');
     if (!panel) return;
-    let name = player ? player.name : '';
-    panel.innerHTML = `<h3>Profile</h3><div>Name: <b>${name}</b></div>`;
+    panel.innerHTML = `<div><strong>${player.name}</strong></div><div>ID: ${player.id}</div><div>Rating: ${player.rating}</div>`;
 }
-function setupGameAndAI() {
-    game = new TetrisGame();
-    ai = new AIPlayer(game);
-    const gameCanvas = document.getElementById('game-canvas');
-    const nextCanvas = document.getElementById('next-canvas');
-    renderer = new Renderer(gameCanvas, nextCanvas, game);
-}
-function startGameLoop() {
-    if (gameLoop) clearInterval(gameLoop);
-    gameLoop = setInterval(gameRenderTick, 1000/60);
-}
-function gameRenderTick() {
-    renderer.drawGrid();
-    renderer.drawPiece();
-    renderer.drawNextPiece();
-    renderer.updateInfoPanel();
-}
-// AI Game Flow
-function startAI() {
-    ai.enable();
-    if (aiLoop) clearInterval(aiLoop);
-    aiLoop = setInterval(aiTick, 70);
-}
-function pauseAI() {
-    ai.disable();
-    if (aiLoop) clearInterval(aiLoop);
-}
-function resetGame() {
-    pauseAI();
-    game.reset();
-    startGameLoop();
-    renderer.updateInfoPanel();
-    renderer.drawGrid();
-    renderer.drawPiece();
-    renderer.drawNextPiece();
-}
-function aiTick() {
-    if (game.gameOver) {
-        pauseAI();
-        return;
-    }
-    // AI makes a move toward best position
-    let move = ai.findBestMove();
-    if (!move) {
-        // hard drop if stuck
-        game.drop();
-        return;
-    }
-    if (move.rotation) {
-        for (let r=0;r<move.rotation;r++) game.rotate();
-    }
-    if (typeof move.x === 'number') {
-        while (game.currentPiece.x < move.x) game.moveRight();
-        while (game.currentPiece.x > move.x) game.moveLeft();
-    }
-    // drop piece
-    game.drop();
-}
-// Button Events
-function setupButtons() {
-    if (typeof document==='undefined') return;
-    document.getElementById('start-btn').onclick = function(){
-        startAI();
-    };
-    document.getElementById('pause-btn').onclick = function(){
-        pauseAI();
-    };
-    document.getElementById('reset-btn').onclick = function(){
-        resetGame();
-    };
-}
-// Initialize
-window.onload = function() {
+// main entry point
+window.addEventListener('DOMContentLoaded', function() {
     setupPlayer();
     setupProfilePanel();
-    setupGameAndAI();
-    setupButtons();
-    resetGame();
-};
+    game = new TetrisGame();
+    ai = new AIPlayer(game);
+    renderer = new Renderer(document.getElementById('game-canvas'), document.getElementById('next-canvas'), game);
+    window.game = game;
+    window.ai = ai;
+    window.renderer = renderer;
+    // Theme system attaches itself
+    // Theme system: update board when theme changes
+    if (window.TetrisTheme && window.TetrisTheme.mount && typeof window.TetrisTheme.mount === 'function') {
+        window.TetrisTheme.mount();
+    }
+    // Save theme to localStorage and use background color
+    if (window.TetrisTheme && window.TetrisTheme.currentTheme) {
+        document.body.style.background = window.TetrisTheme.currentTheme().boardBg || document.body.style.background;
+    }
+    // Render initial board and next piece
+    renderer.drawGrid();
+    renderer.drawPiece();
+    renderer.drawNextPiece();
+    // Start/pause/reset controls
+    document.getElementById('start-btn').onclick = function() {
+        ai.enable();
+        runGame();
+    };
+    document.getElementById('pause-btn').onclick = function() {
+        ai.disable();
+        clearInterval(gameLoop);
+        clearInterval(aiLoop);
+    };
+    document.getElementById('reset-btn').onclick = function() {
+        game.reset();
+        renderer.drawGrid();
+        renderer.drawPiece();
+        renderer.drawNextPiece();
+    };
+    // Theme gallery show/hide
+    document.body.addEventListener('keydown', function(e) {
+        if (e.key === 't') {
+            let panel = document.getElementById('theme-panel');
+            if (panel) {
+                panel.style.display = (panel.style.display === 'none' ? 'block' : 'none');
+            }
+        }
+    });
+    // Theme preview updates
+    if (window.TetrisTheme && window.TetrisTheme.updatePreview) {
+        window.TetrisTheme.updatePreview();
+    }
+});
+function runGame() {
+    clearInterval(gameLoop);
+    clearInterval(aiLoop);
+    gameLoop = setInterval(function() {
+        if (!game.paused && !game.gameOver) {
+            game.tick();
+            renderer.drawGrid();
+            renderer.drawPiece();
+            renderer.drawNextPiece();
+            // update score/lines/level/combo UI
+            document.getElementById('score').innerText = game.score;
+            document.getElementById('lines').innerText = 'Lines: ' + game.lines;
+            document.getElementById('level').innerText = 'Level: ' + game.level;
+            document.getElementById('combo').innerText = game.comboCounter;
+            document.getElementById('max-combo').innerText = 'Max Combo: ' + game.maxCombo;
+        }
+    }, 48);
+    aiLoop = setInterval(function() {
+        if (ai.enabled && !game.gameOver && !game.paused) {
+            ai.makeMove();
+        }
+    }, 52);
+}
