@@ -1,61 +1,40 @@
-// Simple assert-based test for garbage formula
+// test-garbage.js
 function assert(cond, msg) {
-  if (!cond) throw new Error(msg);
+    if (!cond) throw new Error(msg || 'assertion failed');
 }
 
-// Mock TetrisGame
-class MockGame {
-    constructor() {
-        this.cols = 10;
-        this.rows = 20;
-        this.grid = Array(this.rows).fill(0).map(() => Array(this.cols).fill(0));
-        this.garbageQueue = 0;
-        this.pendingSentGarbage = 0;
-        this.comboCounter = 0;
-        this.backToBack = false;
-        this.lastClearType = null;
-        this.lastWasTSpin = false;
-        this.lastWasMini = false;
+function testGarbageFormula() {
+    // Need an instance to access static method
+    let scenarios = [
+        // linesCleared, isTSpin, isMini, isBackToBack, combo, wantGarbage
+        {l: 0, t: false, m: false, b2b: false, c: 1, want: 0},
+        {l: 1, t: false, m: false, b2b: false, c: 1, want: 0},
+        {l: 2, t: false, m: false, b2b: false, c: 1, want: 1},
+        {l: 3, t: false, m: false, b2b: false, c: 1, want: 2},
+        {l: 4, t: false, m: false, b2b: false, c: 1, want: 4},
+        {l: 4, t: false, m: false, b2b: true, c: 1, want: 5}, // B2B Tetris
+        {l: 1, t: true, m: false, b2b: false, c: 1, want: 2},
+        {l: 1, t: true, m: false, b2b: true, c: 1, want: 3}, // B2B T-spin single
+        {l: 1, t: true, m: true, b2b: false, c: 1, want: 1},
+        {l: 2, t: true, m: false, b2b: false, c: 1, want: 4},
+        {l: 3, t: true, m: false, b2b: false, c: 1, want: 6},
+        // Combo bonuses
+        {l: 3, t: false, m: false, b2b: false, c: 2, want: 3}, // combo 2: +1
+        {l: 4, t: false, m: false, b2b: true, c: 3, want: 7}, // combo 3, B2B Tetris
+        {l: 1, t: true, m: false, b2b: false, c: 4, want: 5}, // combo 4, t-spin single
+    ];
+    for (let sc of scenarios) {
+        let info = {
+            linesCleared: sc.l,
+            isTSpin: sc.t,
+            isMini: sc.m,
+            isBackToBack: sc.b2b,
+            combo: sc.c
+        };
+        let got = TetrisGame.getGarbageForClear(info);
+        assert(got === sc.want, `Garbage for lines:${sc.l}, tspin:${sc.t}, mini:${sc.m}, b2b:${sc.b2b}, combo:${sc.c}: got ${got}, want ${sc.want}`);
     }
-    applyGarbageLogic(clearResult) {
-        let garbage = 0;
-        if (clearResult.tSpin) {
-            if (clearResult.mini) { garbage = 1; }
-            else {
-                if (clearResult.linesCleared === 1) garbage = 2;
-                else if (clearResult.linesCleared === 2) garbage = 4;
-                else if (clearResult.linesCleared === 3) garbage = 6;
-            }
-        } else {
-            const formula = [0, 0, 1, 2, 4];
-            garbage = formula[clearResult.linesCleared] || 0;
-        }
-        if (clearResult.combo > 1 && clearResult.linesCleared > 0) {
-            garbage += clearResult.combo - 1;
-        }
-        if (clearResult.backToBack && garbage > 0) {
-            garbage = Math.max(0, garbage - 1);
-        }
-        this.pendingSentGarbage = garbage;
-        return garbage;
-    }
+    console.log('testGarbageFormula passed');
 }
 
-(function testGarbageFormulas() {
-    let game = new MockGame();
-    // Test line clears
-    assert(game.applyGarbageLogic({linesCleared:1,tSpin:false,mini:false,combo:1,backToBack:false})===0, '1 line clear');
-    assert(game.applyGarbageLogic({linesCleared:2,tSpin:false,mini:false,combo:1,backToBack:false})===1, '2 lines clear');
-    assert(game.applyGarbageLogic({linesCleared:3,tSpin:false,mini:false,combo:1,backToBack:false})===2, '3 lines clear');
-    assert(game.applyGarbageLogic({linesCleared:4,tSpin:false,mini:false,combo:1,backToBack:false})===4, 'Tetris');
-    // T-spins
-    assert(game.applyGarbageLogic({linesCleared:1,tSpin:true,mini:true,combo:1,backToBack:false})===1, 'T-spin mini');
-    assert(game.applyGarbageLogic({linesCleared:1,tSpin:true,mini:false,combo:1,backToBack:false})===2, 'T-spin single');
-    assert(game.applyGarbageLogic({linesCleared:2,tSpin:true,mini:false,combo:1,backToBack:false})===4, 'T-spin double');
-    assert(game.applyGarbageLogic({linesCleared:3,tSpin:true,mini:false,combo:1,backToBack:false})===6, 'T-spin triple');
-    // Combo multiplier
-    assert(game.applyGarbageLogic({linesCleared:2,tSpin:false,mini:false,combo:3,backToBack:false})===3, 'Combo on 2 lines');
-    // Back-to-back cancellation
-    assert(game.applyGarbageLogic({linesCleared:4,tSpin:false,mini:false,combo:1,backToBack:true})===3, 'B2B Tetris');
-    console.log('Garbage logic tests passed.');
-})();
+testGarbageFormula();
