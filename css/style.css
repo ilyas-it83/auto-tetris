@@ -140,107 +140,99 @@ button:disabled {
     text-align: left;
     min-width:200px;
 }
-/* Theme System UI */
-.theme-panel {
-    background: rgba(30,30,30,0.85);
-    color: #fff;
+.tournament-bracket-panel {
+    margin: 20px auto;
+    background: rgba(0,0,0,.12);
+    padding: 14px 12px 8px 12px;
     border-radius: 10px;
-    box-shadow: 0 4px 16px rgba(0,0,0,0.4);
-    padding: 18px;
-    margin: 26px auto 0 auto;
-    max-width: 420px;
-    text-align: left;
-    z-index: 21;
-}
-.theme-gallery {
-    display: flex;
-    gap: 16px;
-    margin-bottom: 18px;
-    flex-wrap: wrap;
-}
-.theme-preview {
-    background: #222;
-    border-radius: 8px;
-    padding: 10px 16px;
-    text-align: center;
-    min-width: 100px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
-    margin-bottom: 8px;
-}
-.theme-title {
-    font-weight: bold;
-    margin-bottom: 5px;
-    font-size: 1em;
-}
-.theme-blocks {
-    margin: 6px 0 10px 0;
-}
-.preview-block {
-    display: inline-block;
-    width: 16px;
-    height: 16px;
-    margin: 1px 2px;
-    border-radius: 3px;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.25);
-    border: 1px solid #aaa;
-}
-.apply-theme-btn {
-    background: linear-gradient(90deg, #00ffa0 0%, #20e6ed 100%);
-    color: #222;
-    font-size: 0.95em;
-    padding: 6px 14px;
-    border-radius: 5px;
-    margin-top: 5px;
-    cursor: pointer;
-    font-weight: bold;
-    border:none;
-}
-.apply-theme-btn:hover {
-    color:#111;
-    background: linear-gradient(90deg, #fdfd32 0%, #f71df1 100%);
-}
-.theme-editor {
-    margin: 30px 0 0 0;
-    background: #222;
-    border-radius: 8px;
-    padding: 14px 16px;
-    text-align: left;
-}
-.block-editor-row {
-    margin-bottom: 7px;
-}
-.editor-board-colors {
-    margin: 16px 0 11px 0;
-}
-.editor-board-colors label {
-    margin-right: 11px;
-}
-.editor-actions {
-    margin-top: 13px;
-    gap: 5px;
-}
-.editor-actions button {
-    font-size: 0.96em;
-    padding: 6px 10px;
-    border-radius: 5px;
-}
-#theme-import-area {
-    background: #181818;
-    border-radius: 6px;
-    padding: 12px;
-    margin-top: 12px;
+    box-shadow: 0 3px 16px rgba(0,0,0,0.18);
+    max-width: 95vw;
+    min-width: 350px;
     color: #fff;
 }
-.preview-board-panel {
-    margin-top: 18px;
-    padding: 8px 12px;
-    background: #181818;
-    border-radius: 7px;
-    text-align: center;
+.bracket-tree {
+    display: flex; flex-direction: row;
+    justify-content: flex-start;
+    align-items: flex-start;
+    gap: 24px;
+    margin: 25px 0;
 }
-#theme-preview-canvas {
-    border: 2px solid #fff;
-    border-radius: 6px;
-    box-shadow: 0 2px 6px rgba(0,0,0,0.16);
-    margin-top: 8px;
+.round {
+    min-width: 135px;
+}
+.round-title {
+    text-align: center;
+    font-size: 1.1em;
+    color: #ffea5a;
+    margin-bottom: 7px;
+    font-weight: bold;
+    letter-spacing: 1px;
+}
+.bracket-match {
+    padding: 10px 8px 8px 8px;
+    margin: 6px 0;
+    background: rgba(0,0,0,0.28);
+    border-radius: 5px;
+    box-shadow: 0 1px 6px rgba(0,0,0,.14);
+    border: 1.5px solid #444;
+    min-height: 75px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+}
+.match-complete {
+    border-color: #00c98e!important;
+    background: rgba(34,139,34,0.18)!important;
+    color: #b4ffc9!important;
+}
+.player {
+    font-size: 1.08em;
+    margin: 2px 0;
+}
+.bestof { font-size: 0.88em; color:#aad; }
+.match-winner { color: #ffd700; margin-top: 2px; }
+.champion-panel {
+    text-align: center;
+    font-size: 1.35em;
+    margin: 18px 0 0 0;
+    padding: 13px 0 8px 0;
+    background: rgba(204, 172, 34, 0.17);
+    border-radius: 8px;
+    color: #ffe18b;
+    font-weight: bold;
+    animation: crown-flash 1.4s infinite alternate;
+}
+.champion-name { color:#ffdb70; font-size:1.3em; text-shadow:0 2px 6px #d6b52c;}
+@keyframes crown-flash {
+    0% {box-shadow:0 0 10px #ffd70044, 0 0 0 transparent, 0 0 0;}
+    100% {box-shadow:0 0 18px #ffd70088, 0 0 8px #ffc60022, 0 0 3px #fff3;}
+}
+.tournament-stats {
+    font-size: 1em;
+    color: #e8e8e8;
+    margin: 0 0 13px 0;
+    font-style: italic;
+}
+.tournament-history {
+    margin-top: 24px;
+}
+.tournament-history ul {
+    padding-left: 20px;
+    margin: 0;
+}
+.tournament-history li {
+    font-size: 0.97em;
+    color: #aac9ff;
+    margin-bottom:2.5px;
+}
+.admin-controls {
+    margin-top: 14px;
+    text-align: right;
+}
+.match-replay a {
+    color: #90e8ff;
+    text-decoration: underline;
+    font-size: 0.93em;
+    margin-left: 5px;
 }

@@ -82,81 +82,108 @@ function updateProfileUI() {
     if (typeof document === 'undefined' || !document) return;
     const panel = document.getElementById('profile-panel');
     if (!panel) return;
-    panel.innerHTML = `<div><strong>${player.name}</strong></div><div>ID: ${player.id}</div><div>Rating: ${player.rating}</div>`;
+    let html = `<h3>Player Profile</h3><div>Name: ${player.name}</div><div>Rating: ${player.rating} ${player.isProvisional?'<span style="font-size:0.85em;color:#ff0">(P)</span>':''}</div><div>Games Played: ${player.gamesPlayed}</div>`;
+    panel.innerHTML = html;
 }
-// main entry point
-window.addEventListener('DOMContentLoaded', function() {
-    setupPlayer();
-    setupProfilePanel();
+function setupGame() {
     game = new TetrisGame();
     ai = new AIPlayer(game);
-    renderer = new Renderer(document.getElementById('game-canvas'), document.getElementById('next-canvas'), game);
-    window.game = game;
-    window.ai = ai;
-    window.renderer = renderer;
-    // Theme system attaches itself
-    // Theme system: update board when theme changes
-    if (window.TetrisTheme && window.TetrisTheme.mount && typeof window.TetrisTheme.mount === 'function') {
-        window.TetrisTheme.mount();
-    }
-    // Save theme to localStorage and use background color
-    if (window.TetrisTheme && window.TetrisTheme.currentTheme) {
-        document.body.style.background = window.TetrisTheme.currentTheme().boardBg || document.body.style.background;
-    }
-    // Render initial board and next piece
+    let gameCanvas = document.getElementById('game-canvas');
+    let nextCanvas = document.getElementById('next-canvas');
+    renderer = new Renderer(gameCanvas, nextCanvas, game);
+}
+function mainLoop() {
     renderer.drawGrid();
     renderer.drawPiece();
-    renderer.drawNextPiece();
-    // Start/pause/reset controls
-    document.getElementById('start-btn').onclick = function() {
-        ai.enable();
-        runGame();
-    };
-    document.getElementById('pause-btn').onclick = function() {
-        ai.disable();
-        clearInterval(gameLoop);
-        clearInterval(aiLoop);
-    };
-    document.getElementById('reset-btn').onclick = function() {
-        game.reset();
-        renderer.drawGrid();
-        renderer.drawPiece();
-        renderer.drawNextPiece();
-    };
-    // Theme gallery show/hide
-    document.body.addEventListener('keydown', function(e) {
-        if (e.key === 't') {
-            let panel = document.getElementById('theme-panel');
-            if (panel) {
-                panel.style.display = (panel.style.display === 'none' ? 'block' : 'none');
-            }
-        }
-    });
-    // Theme preview updates
-    if (window.TetrisTheme && window.TetrisTheme.updatePreview) {
-        window.TetrisTheme.updatePreview();
+    renderer.drawNext();
+    renderer.drawScore();
+    renderer.drawCombo();
+    renderer.drawStats();
+    if (!game.gameOver && !game.paused) {
+        game.step();
     }
-});
-function runGame() {
-    clearInterval(gameLoop);
-    clearInterval(aiLoop);
-    gameLoop = setInterval(function() {
-        if (!game.paused && !game.gameOver) {
-            game.tick();
-            renderer.drawGrid();
-            renderer.drawPiece();
-            renderer.drawNextPiece();
-            // update score/lines/level/combo UI
-            document.getElementById('score').innerText = game.score;
-            document.getElementById('lines').innerText = 'Lines: ' + game.lines;
-            document.getElementById('level').innerText = 'Level: ' + game.level;
-            document.getElementById('combo').innerText = game.comboCounter;
-            document.getElementById('max-combo').innerText = 'Max Combo: ' + game.maxCombo;
-        }
-    }, 48);
-    aiLoop = setInterval(function() {
-        if (ai.enabled && !game.gameOver && !game.paused) {
-            ai.makeMove();
-        }
-    }, 52);
+    gameLoop = requestAnimationFrame(mainLoop);
 }
+function aiStep() {
+    if (!game.gameOver && !game.paused && ai && ai.enabled) {
+        let move = ai.findBestMove();
+        if (move) ai.makeMove(move);
+    }
+    aiLoop = setTimeout(aiStep, 40);
+}
+function setupTournamentUI() {
+    // Add a panel in DOM for tournament bracket system
+    if(typeof document==='undefined') return;
+    let brPanel = document.getElementById('tournament-bracket');
+    if(!brPanel){
+        brPanel = document.createElement('div');
+        brPanel.id = 'tournament-bracket';
+        document.body.appendChild(brPanel);
+    }
+}
+function showTournamentCreateForm() {
+    if(typeof document==='undefined') return;
+    let form = document.getElementById('tournament-create-form');
+    if(!form){
+        form = document.createElement('div');
+        form.id = 'tournament-create-form';
+        form.style = 'margin:22px auto 10px auto;padding:14px 0;width:325px;max-width:99vw;text-align:left;background:rgba(0,0,0,.13);border-radius:7px;box-shadow:0 2px 8px #0005;';
+        document.body.insertBefore(form, document.body.firstChild.nextSibling);
+    }
+    let presetPlayers = Array.from({length: 8}, (_, i) => ({ id: 'ai'+i, name: 'AI'+(i+1), rating: 1200 + Math.floor(Math.random()*900) }));
+    let opt = `<h3>Create Tournament</h3>`;
+    opt += `<label for="tmaxp">Number of players:</label><select id="tmaxp"><option>8</option><option>16</option><option>32</option></select><br><br>`;
+    opt += `<label for="tmatchtype">Match type:</label><select id="tmatchtype"><option value="3">Best of 3</option><option value="5">Best of 5</option></select><br><br>`;
+    opt += `<label><input type="checkbox" id="tseedbyelo" checked> Seed by ELO</label><br><br>`;
+    opt += `<button id="t-create-btn">Create Tournament</button>`;
+    form.innerHTML = opt;
+    setTimeout(()=>{
+      let btn=document.getElementById('t-create-btn');
+      btn.onclick=function(){
+        let mpx=parseInt(document.getElementById('tmaxp').value,10);
+        let matchType=parseInt(document.getElementById('tmatchtype').value,10);
+        let doSeedByELO=document.getElementById('tseedbyelo').checked;
+        // Use demo AIs for pop (replace with real players for online/human case)
+        let players=[];
+        for(var i=0;i<mpx;i++){
+          let pl=presetPlayers[i] || { id:'ai'+i, name:'AI'+(i+1), rating: 1200 + Math.floor(Math.random()*1000) };
+          players.push(pl);
+        }
+        tournament = new Tournament({
+          name: 'Tetris AI-VS-AI',
+          players: players,
+          maxPlayers: mpx,
+          matchType: matchType,
+          eloSeeding: doSeedByELO,
+        });
+        tournament.adminMode = true;
+        renderBracket('tournament-bracket',tournament);
+        form.style.display='none';
+        // Start
+        tournament.generateBracket();
+        tournament.start();
+        renderBracket('tournament-bracket',tournament);
+        setTimeout(function(){ runTournament(tournament); }, 400);
+      }
+    },20);
+}
+function setupTournamentSystem() {
+    setupTournamentUI();
+    showTournamentCreateForm();
+}
+window.onload = function() {
+    setupPlayer();
+    setupProfilePanel();
+    setupGame();
+    leaderboard.render();
+    setupTournamentSystem();
+    // Only start main loop if not in tournament match (can be customized)
+    mainLoop();
+    aiLoop = setTimeout(aiStep, 40);
+    // Button events
+    if(typeof document !== 'undefined'){
+        document.getElementById('start-btn').onclick = function(){ ai.enable(); };
+        document.getElementById('pause-btn').onclick = function(){ game.paused = !game.paused; };
+        document.getElementById('reset-btn').onclick = function(){ game.reset(); renderer.drawGrid(); };
+    }
+};
