@@ -107,6 +107,17 @@ class Renderer {
         this.drawGhost();
         this.drawPiece();
         this.drawNextPiece();
+        this.drawHardDropFlash();
+    }
+
+    drawHardDropFlash() {
+        const elapsed = Date.now() - this.game.hardDropFlashTime;
+        const flashDuration = 120;
+        if (elapsed < flashDuration) {
+            const alpha = 0.5 * (1 - elapsed / flashDuration);
+            this.gameCtx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+            this.gameCtx.fillRect(0, 0, this.gameCanvas.width, this.gameCanvas.height);
+        }
     }
 
     updateStats() {
