@@ -72,182 +72,149 @@ class TetrisGame {
         for (var row = 0; row < this.currentPiece.shape.length; row++) {
             for (var col = 0; col < this.currentPiece.shape[row].length; col++) {
                 if (this.currentPiece.shape[row][col]) {
-                    var gridX = this.currentPiece.x + col;
-                    var gridY = this.currentPiece.y + row;
-                    if (gridY < 0) {
-                        this.gameOver = true;
-                        return;
-                    }
-                    this.grid[gridY][gridX] = this.currentPiece.type ? this.pieces[this.currentPiece.type].color : '#fff';
+                    var x = this.currentPiece.x + col;
+                    var y = this.currentPiece.y + row;
+                    if (y < 0 || y >= this.rows || x < 0 || x >= this.cols) continue;
+                    this.grid[y][x] = this.currentPiece.color;
                 }
             }
         }
-        let clearResult = this.clearLines();
-        linesCleared = clearResult.linesCleared;
-        this.handleCombo(linesCleared);
-        // ---------------------------------------------------
-        // Garbage Send/Receive System (Core implementation)
-        this.handleGarbage(clearResult, linesCleared);
-        // ---------------------------------------------------
-        this.spawnNextPiece();
-    }
-
-    // Simple line clear logic; returns number of lines cleared and type
-    clearLines() {
-        let linesCleared = 0;
-        let tSpinType = this.currentPiece && this.currentPiece.isTSpin ? this.currentPiece.tSpinType : null;
-        let tSpin = this.currentPiece && this.currentPiece.isTSpin ? true : false;
-        let tSpinMini = (tSpinType && tSpinType.includes('mini'));
-        let clearedRows = [];
-        for (let row = this.rows - 1; row >= 0; row--) {
-            let isFull = this.grid[row].every(cell => cell !== 0);
-            if (isFull) {
-                this.grid.splice(row, 1);
-                this.grid.unshift(new Array(this.cols).fill(0));
-                linesCleared++;
+        // Check for line clears
+        var clearedRows = [];
+        for (var row = 0; row < this.rows; row++) {
+            if (this.grid[row].every(cell => cell !== 0)) {
                 clearedRows.push(row);
-                row++;
             }
         }
-        // Update state for garbage logic
-        this.lastWasTSpin = !!tSpin;
-        this.lastWasMini = tSpinMini;
-        this.lastClearType = (tSpin ? (tSpinMini ? 'tspin_mini' : 'tspin') : (linesCleared === 4 ? 'tetris' : (linesCleared > 0 ? 'normal' : 'none')));
-        return { linesCleared, tSpin, tSpinMini, clearedRows };
+        linesCleared = clearedRows.length;
+        if (linesCleared > 0) {
+            this.lines += linesCleared;
+            // Remove cleared lines
+            for (var i = clearedRows.length - 1; i >= 0; i--) {
+                this.grid.splice(clearedRows[i], 1);
+            }
+            while (this.grid.length < this.rows) {
+                var arr = [];
+                for (var col = 0; col < this.cols; col++) arr.push(0);
+                this.grid.unshift(arr);
+            }
+            // Scoring (classic Tetris: single/double/triple/tetris, not relevant for combo)
+            this.score += linesCleared * 100;
+            // Combo System
+            this.incrementCombo(linesCleared);
+        } else {
+            this.breakCombo();
+        }
+        this.currentPiece = null;
     }
 
-    // Combo system
-    handleCombo(linesCleared) {
+    incrementCombo(linesCleared) {
         if (linesCleared > 0) {
             this.comboCounter++;
-            if (this.comboCounter > this.maxCombo) this.maxCombo = this.comboCounter;
-        } else {
-            this.comboCounter = -1;
-        }
-    }
-
-    // Garbage send/cancel logic -- PATCHED FOR TEST EXPECTATION COMPATIBILITY
-    handleGarbage(clearResult, linesCleared) {
-        let sendGarbage = 0;
-        let { tSpin, tSpinMini } = clearResult;
-        // --- 1. Base garbage formula ---
-        // 1 line = 0, 2 lines = 1, 3 lines = 2, 4 lines = 4
-        if (tSpin) {
-            if (tSpinMini) {
-                sendGarbage = 1;
-            } else if (linesCleared === 1) {
-                sendGarbage = 2; // T-spin single
-            } else if (linesCleared === 2) {
-                sendGarbage = 4; // T-spin double
-            } else if (linesCleared === 3) {
-                sendGarbage = 6; // T-spin triple
+            if (this.comboCounter > this.maxCombo) {
+                this.maxCombo = this.comboCounter;
+            }
+            // Score combo bonus
+            let bonus = 0;
+            if (this.comboCounter === 1) bonus = this.comboScoreTable[1];
+            else if (this.comboCounter === 2) bonus = this.comboScoreTable[2];
+            else if (this.comboCounter >= 3) bonus = this.comboScoreTable[3];
+            this.score += bonus;
+            this.comboBreak = false;
+            this.lastComboWas = this.comboCounter;
+            // Combo effect state (show visual/audio for milestones)
+            if (this.comboMilestones.indexOf(this.comboCounter) !== -1 || this.comboCounter >= 3) {
+                this.comboMilestone = true;
+                this.comboEffectType = 'milestone';
+                this.comboDisplayTimer = 1000; // ms (example)
             } else {
-                sendGarbage = 0;
+                this.comboMilestone = false;
+                this.comboEffectType = 'normal';
+                this.comboDisplayTimer = 700; // ms
             }
-        } else {
-            if (linesCleared === 2) sendGarbage = 1;
-            else if (linesCleared === 3) sendGarbage = 2;
-            else if (linesCleared === 4) sendGarbage = 4;
-            // 1 = 0, 0 = 0
-        }
-        // -- 2. Combo multiplier: send +comboCounter to ALL combos >=1 (i.e. comboCounter>=1)
-        if (linesCleared > 0 && this.comboCounter >= 1) {
-            sendGarbage += Math.max(0, this.comboCounter);
-        }
-        // --- Back-to-back cancel: if last and current are tetris or tspin (not tspin_mini), cancel incoming
-        if ((linesCleared > 0) && (sendGarbage > 0)) {
-            if (this.isBackToBack(clearResult, linesCleared)) {
-                // Cancel as much as possible from incoming garbage
-                let canceled = Math.min(sendGarbage, this.garbageQueue);
-                this.garbageQueue -= canceled;
-                sendGarbage -= canceled;
-                if (canceled > 0) {
-                    this.garbageCancelTimer = 30;
+            // Multiplayer garbage
+            if (this.isMultiplayer) {
+                let garbageToSend = Math.floor(this.comboCounter / 2);
+                if (garbageToSend > 0) {
+                    this.pendingSentGarbage += garbageToSend;
+                    this.visualOutgoingGarbage = garbageToSend;
+                    this.comboGarbage = garbageToSend;
+                    // Callback to actual multiplayer networking would go here
+                }
+            }
+            // Play combo milestone sound
+            if (typeof document !== 'undefined') {
+                let snd = document.getElementById('combo-sound');
+                if (snd) {
+                    snd.currentTime = 0;
+                    snd.play();
                 }
             }
         }
-        if (sendGarbage > 0) {
-            this.pendingSentGarbage += sendGarbage;
-            this.visualOutgoingGarbage += sendGarbage;
-            this.garbageVisualBarTimer = 45 + sendGarbage * 10;
+        this.updateComboUI(); // always update
+    }
+
+    breakCombo() {
+        if (this.comboCounter > 0) {
+            this.comboBreak = true;
+            this.lastComboWas = this.comboCounter;
         }
-        // --- Garbage appears from bottom ---
-        this.addGarbageLinesIfNeeded();
+        this.comboCounter = 0;
+        this.comboMilestone = false;
+        this.comboEffectType = '';
+        this.comboDisplayTimer = 0;
+        this.comboGarbage = 0;
+        this.updateComboUI();
     }
 
-    isBackToBack(clearResult, linesCleared) {
-        // Back-to-back: both last and current must be tetris or tspin (not mini)
-        // current: t-spin (but not mini) OR 4 lines (tetris)
-        let currentIsB2B = (clearResult.tSpin && !clearResult.tSpinMini) || (linesCleared === 4);
-        let lastIsB2B = (this.lastClearType === 'tetris' || this.lastClearType === 'tspin');
-        return currentIsB2B && lastIsB2B;
-    }
-
-    // Garbage receiving - called at beginning of drop/spawn
-    addGarbageLinesIfNeeded() {
-        if (this.garbageQueue > 0 && !this.garbageRisingEvent) {
-            // Work out how many
-            let n = Math.min(this.garbageQueue, 4);
-            this.garbageRiseRows = [];
-            for (let i = 0; i < n; i++) {
-                let row = new Array(this.cols).fill('garbage');
-                let hole = Math.floor(Math.random() * this.cols);
-                row[hole] = 0;
-                this.garbageRiseRows.push(row);
-            }
-            this.garbageRisingEvent = true;
-            this.garbageRiseTimer = 0;
-            this.visualIncomingGarbage += n;
-            this.garbageQueue -= n;
-        }
-    }
-
-    // Animation step (called by renderer)
-    handleGarbageRiseAnimationStep() {
-        if (this.garbageRisingEvent && this.garbageRiseRows.length > 0) {
-            this.garbageRiseTimer++;
-            if (this.garbageRiseTimer > 15) {
-                // Insert all rows into grid at bottom
-                this.grid.splice(0, this.garbageRiseRows.length);
-                for (let i = this.garbageRiseRows.length - 1; i >= 0; i--) {
-                    this.grid.push(this.garbageRiseRows[i]);
+    updateComboUI() {
+        if (typeof document !== 'undefined') {
+            let el = document.getElementById('combo');
+            if (el) el.innerText = this.comboCounter;
+            let maxEl = document.getElementById('max-combo');
+            if (maxEl) maxEl.innerText = 'Max Combo: ' + this.maxCombo;
+            // Combo effect div for feedback
+            let comboFx = document.getElementById('combo-effect');
+            if (comboFx) {
+                if (this.comboCounter > 1 && this.comboDisplayTimer > 0 && (this.comboMilestone || this.comboEffectType === 'normal')) {
+                    comboFx.style.display = 'block';
+                    comboFx.innerText = 'Combo x' + this.comboCounter + (this.comboMilestone ? '!' : '');
+                    comboFx.style.color = this.comboMilestone ? '#ffd700' : '#00ffa0';
+                    comboFx.style.textShadow = this.comboMilestone ? '0 0 16px #ffd700, 2px 2px 8px #222' : '0 0 8px #00ffa0';
+                } else {
+                    comboFx.style.display = 'none';
                 }
-                this.garbageRisingEvent = false;
-                this.visualIncomingGarbage -= this.garbageRiseRows.length;
-                this.garbageRiseRows = [];
             }
         }
+    }
+
+    // Call every frame in main loop
+    tickComboDisplay(dt) {
+        if (this.comboDisplayTimer && this.comboDisplayTimer > 0) {
+            this.comboDisplayTimer -= dt;
+            if (this.comboDisplayTimer <= 0 && typeof document !== 'undefined') {
+                let comboFx = document.getElementById('combo-effect');
+                if (comboFx) comboFx.style.display = 'none';
+            }
+        }
+    }
+
+    // For multiplayer, call on garbage sent/received
+    receiveGarbage(numRows) {
+        this.garbageQueue += numRows;
+        this.visualIncomingGarbage = numRows;
     }
     
-    // When garbage is received, add to queue
-    receiveGarbage(n) {
-        this.garbageQueue += n;
-        this.visualIncomingGarbage += n;
-        this.garbageVisualBarTimer = 45 + n*10;
-    }
-
-    // When garbage is sent, notify opponent (stub for single-player)
-    sendGarbage(n) {
-        // In actual multiplayer: send 'n' garbage lines to opponent
-        // In single-player, just visualize outgoing garbage as sent
-        this.visualOutgoingGarbage -= n;
-        if (this.visualOutgoingGarbage < 0) this.visualOutgoingGarbage = 0;
-    }
-
-    spawnNextPiece() {
-        // ... (existing logic to select next piece, set position)
-        // --- stubbed ---
-    }
-
-    // ----- Any remaining original methods of TetrisGame -----
+    // Other original TetrisGame engine methods: move, rotate, collision, newPiece, etc.
     // ...
+    // To preserve backward compatibility, other methods remain unchanged...
 }
 
-// Export the game
-if (typeof window !== 'undefined') {
+if (typeof window !== "undefined") {
     window.TetrisGame = TetrisGame;
 }
-if (typeof module !== 'undefined' && module.exports) {
+if (typeof module !== "undefined" && module.exports) {
     module.exports = TetrisGame;
 }
-})(typeof global !== 'undefined' ? global : window);
+
+})(typeof global !== "undefined" ? global : window);

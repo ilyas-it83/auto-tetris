@@ -73,122 +73,56 @@ function drawRatingHistoryGraph() {
     ctx.lineWidth = 2;
     ctx.beginPath();
     for (let i = 0; i < hist.length; i++) {
-        const x = padding + (w - 2 * padding) * (i / (hist.length - 1));
-        const y = h - padding - (h - 2 * padding) * ((hist[i].rating - minR) / (maxR === minR ? 1 : maxR - minR));
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        let x = padding + i * (w - padding * 2) / (hist.length - 1);
+        let y = h - padding - ((hist[i].rating - minR) / (maxR - minR)) * (h - padding * 2);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
     }
     ctx.stroke();
-    ctx.fillStyle = '#aaa';
-    ctx.font = '11px monospace';
-    ctx.fillText('Rating', 2, 12);
-    ctx.fillText(maxR, w - padding - 32, padding + 10);
-    ctx.fillText(minR, w - padding - 32, h - padding);
 }
 
-// --- Leaderboard UI ---
-function setupLeaderboardPanel() {
-    if (typeof document === 'undefined' || !document) return;
-    let board = document.getElementById('leaderboard-panel');
-    if (!board) {
-        board = document.createElement('div');
-        board.id = 'leaderboard-panel';
-        board.className = 'leaderboard-panel';
-        document.body.appendChild(board);
-    }
-    updateLeaderboardUI();
-}
-function updateLeaderboardUI() {
-    if (typeof document === 'undefined' || !document) return;
-    const board = document.getElementById('leaderboard-panel');
-    if (!board || !leaderboard) return;
-    const top = leaderboard.getTop(10);
-    let html = '<h3>Leaderboard (ELO)</h3><table class="leaderboard-table"><tr><th>Rank</th><th>Name</th><th>Rating</th><th>Games</th></tr>';
-    for (let i=0; i<top.length; i++) {
-        html += `<tr${(player && player.id === top[i].id) ? ' style="font-weight:bold;background:rgba(0,255,171,0.07)"' : ''}><td>${i + 1}</td><td>${top[i].name}</td><td>${top[i].rating}</td><td>${top[i].gamesPlayed}</td></tr>`;
-    }
-    html += '</table>';
-    board.innerHTML = html;
-}
-
-// --- Matchmaking Flow Example ---
-function findMatch() {
-    if (!queue || !player) return;
-    if (typeof document !== 'undefined') {
-        let finding = document.getElementById('finding-match');
-        if (!finding) {
-            finding = document.createElement('div');
-            finding.id = 'finding-match';
-            finding.className = 'finding-match';
-            document.body.appendChild(finding);
-        }
-        finding.innerHTML = `<b>Searching for match...</b> <span id="match-timer">0</span> sec`;
-        let startTime = Date.now();
-        let matchTimer = setInterval(function(){
-            if (!finding) return clearInterval(matchTimer);
-            let t = Math.round((Date.now()-startTime)/1000);
-            document.getElementById('match-timer').textContent = t;
-        }, 400);
-    }
-    queue.join(player, function(opponent) {
-        if (typeof document !== 'undefined') {
-            let finding = document.getElementById('finding-match');
-            if (finding) finding.parentNode.removeChild(finding);
-        }
-        startMatch(player, opponent);
-    }, function() {
-        if (typeof document !== 'undefined') {
-            let finding = document.getElementById('finding-match');
-            if (finding) finding.innerHTML = '<b>No match found after 60s.</b>';
-            setTimeout(function(){ if (finding) finding.parentNode.removeChild(finding); }, 2600);
-        }
-    });
-}
-
-function startMatch(p1, p2) {
-    if (typeof document !== 'undefined') {
-        let resultPanel = document.getElementById('match-result-panel');
-        if (!resultPanel) {
-            resultPanel = document.createElement('div');
-            resultPanel.id = 'match-result-panel';
-            document.body.appendChild(resultPanel);
-        }
-        resultPanel.innerHTML = `<b>${p1.name} vs ${p2.name}</b><br>Match in progress...`;
-    }
-    // Simulate a quick AI vs AI match (demo): each one gets random score (+luck to higher ELO)
-    setTimeout(function () {
-        var winChance = 1 / (1 + Math.pow(10, (p2.rating-p1.rating)/400));
-        var rnd = Math.random();
-        var p1Result = (rnd < winChance) ? 1 : 0; // no draw for demo
-        var p2Result = 1-p1Result;
-        p1.recordGame(p2.rating, p1Result);
-        p2.recordGame(p1.rating, p2Result);
-        leaderboard.addPlayer(p2);
-        updateProfileUI();
-        updateLeaderboardUI();
-        if (typeof document !== 'undefined') {
-            let resultPanel = document.getElementById('match-result-panel');
-            if (resultPanel) {
-                resultPanel.innerHTML = `<b>${p1.name} vs ${p2.name}</b><br>${p1Result ? p1.name + ' wins!' : p2.name + ' wins!'}<br>
-                <span style='font-size:0.95em;'>${p1.name} ELO: ${p1.rating} &mdash; ${p2.name} ELO: ${p2.rating}</span><br><small>(ELO updated)</small>`;
-                setTimeout(function(){ resultPanel.parentNode.removeChild(resultPanel); }, 3400);
-            }
-        }
-    }, 1200);
-}
-
-// UI hook for profile and leaderboard
-if (typeof window !== 'undefined') {
-    window.setupPlayer = setupPlayer;
-    window.updateProfileUI = updateProfileUI;
-    window.setupProfilePanel = setupProfilePanel;
-    window.setupLeaderboardPanel = setupLeaderboardPanel;
-    window.updateLeaderboardUI = updateLeaderboardUI;
-    window.findMatch = findMatch;
-}
-// Auto-initialize if browser
-if (typeof window !== 'undefined') {
+// Main game initialization
+function startGame() {
+    game = new TetrisGame();
+    ai = new AIPlayer(game);
+    renderer = new Renderer(document.getElementById('game-canvas'), document.getElementById('next-canvas'), game);
     setupPlayer();
     setupProfilePanel();
-    setupLeaderboardPanel();
-    updateLeaderboardUI();
+    // Listener for combo audio (already in index.html)
+    game.comboAudio = document.getElementById('combo-sound');
+
+    // Start game loop
+    let lastTimestamp = null;
+    function loop(timestamp) {
+        if (!lastTimestamp) lastTimestamp = timestamp;
+        let dt = timestamp - lastTimestamp;
+        lastTimestamp = timestamp;
+        if (!game.paused && !game.gameOver) {
+            // Combo effect timer (visual feedback)
+            game.tickComboDisplay(dt);
+            renderer.drawGrid();
+            renderer.drawPiece();
+            renderer.drawGhost();
+        }
+        requestAnimationFrame(loop);
+    }
+    loop(performance.now());
+}
+
+// Button bindings
+if (typeof document !== 'undefined') {
+    window.addEventListener('DOMContentLoaded', function() {
+        document.getElementById('start-btn').addEventListener('click', function(){
+            if (!game) startGame();
+            ai.enable();
+            game.paused = false;
+        });
+        document.getElementById('pause-btn').addEventListener('click', function(){
+            if (game) game.paused = true;
+        });
+        document.getElementById('reset-btn').addEventListener('click', function(){
+            game = null;
+            startGame();
+        });
+    });
 }

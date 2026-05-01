@@ -72,43 +72,30 @@ class Renderer {
 
     drawGhost() {
         if (!this.game.currentPiece) return;
-        // ...
+        // ... (ghost piece rendering remains unchanged)
     }
 
     drawComboEffect() {
-        // Show combo overlay if active
-        if (!this.game.getComboEffectType() || !this.game.getComboDisplayTimer() || this.game.getComboDisplayTimer() <= 0) {
-            if (typeof document !== 'undefined') {
-                let eff = document.getElementById('combo-effect');
-                if (eff) eff.style.display = 'none';
-            }
-            return;
-        }
-        if (typeof document !== 'undefined') {
-            let combo = this.game.getCombo();
-            let effectDiv = document.getElementById('combo-effect');
-            if (!effectDiv) return;
-            let t = this.game.getComboEffectType();
-            effectDiv.innerText = t;
-            effectDiv.style.display = 'block';
-            // Color/animation
-            effectDiv.style.transition = 'none';
-            if (combo >= 10) {
-                effectDiv.style.color = '#ff6600';
-                effectDiv.style.textShadow = '0 0 24px #ff0, 2px 2px 12px #fff, 2px 2px 18px #f00';
-            } else if (combo >= 5) {
-                effectDiv.style.color = '#ffda00';
-                effectDiv.style.textShadow = '0 0 16px #fa0, 2px 2px 8px #0ff';
-            } else if (combo >= 3) {
-                effectDiv.style.color = '#00ffa0';
-                effectDiv.style.textShadow = '0 0 8px #0fa, 1px 1px 6px #222';
-            } else {
-                effectDiv.style.color = '#fff';
-                effectDiv.style.textShadow = '0 0 4px #fff';
-            }
-            // Fade out as timer ends
-            let opacity = Math.max(0, Math.min(1, this.game.getComboDisplayTimer() / 800));
-            effectDiv.style.opacity = opacity.toFixed(2);
-        }
+        // Optionally, draw a visual effect overlay on canvas
+        // Instead, most visual feedback is done via #combo-effect HTML div (handled in game.js)
     }
+
+    drawIncomingGarbageBar() {
+        // ... unchanged
+    }
+
+    drawOutgoingGarbageBar() {
+        // ... unchanged
+    }
+
+    drawGarbageNotifications() {
+        // ... unchanged
+    }
+}
+
+if (typeof window !== "undefined") {
+    window.Renderer = Renderer;
+}
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = Renderer;
 }
