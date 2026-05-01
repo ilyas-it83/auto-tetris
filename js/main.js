@@ -81,45 +81,100 @@ function setupProfilePanel() {
 function updateProfileUI() {
     if (typeof document === 'undefined' || !document) return;
     const panel = document.getElementById('profile-panel');
-    if (!panel) return;
-    panel.innerHTML = `<h3>Welcome, ${player ? player.name : 'Guest'}!</h3><div>ID: ${player ? player.id : 'N/A'}</div>`;
+    if (!panel || !player) return;
+    let html = `<h3>Profile</h3>`;
+    html += `<div><b>Name:</b> <span id='profile-name'>${player.name}</span></div>`;
+    html += `<div><b>Rating:</b> <span id='profile-rating'>${player.rating}</span> ${player.isProvisional ? '<span style="font-size:0.9em;color:#ff0' + '">(P)</span>' : ''}</div>`;
+    html += `<div><b>Games:</b> ${player.gamesPlayed}</div>`;
+    panel.innerHTML = html;
 }
-function updateStatsUI() {
+
+// --- TOURNAMENT MODE ---
+function setupTournamentPanel() {
     if (typeof document === 'undefined') return;
-    document.getElementById('score').textContent = game ? game.score : 0;
-    document.getElementById('lines').textContent = 'Lines: ' + (game ? game.lines : 0);
-    document.getElementById('level').textContent = 'Level: ' + (game ? game.level : 1);
-    document.getElementById('combo').textContent = game ? game.comboCounter : 0;
-    document.getElementById('max-combo').textContent = 'Max Combo: ' + (game ? game.maxCombo : 0);
-}
-function startGame() {
-    game = new window.TetrisGame();
-    ai = new window.AIPlayer(game);
-    renderer = new window.Renderer(document.getElementById('game-canvas'), document.getElementById('next-canvas'), game);
-    updateStatsUI();
-    function updateLoop() {
-        game.update();
-        renderer.drawGrid();
-        renderer.drawPiece();
-        updateStatsUI();
-        setTimeout(updateLoop, 25);
+    let trPanel = document.getElementById('tournament-panel');
+    if (!trPanel) {
+        trPanel = document.createElement('div');
+        trPanel.id = 'tournament-panel';
+        trPanel.className = 'tournament-panel';
+        document.body.appendChild(trPanel);
     }
-    updateLoop();
+    trPanel.innerHTML = `
+        <h2>Tournament Mode</h2>
+        <div id="tr-config">
+            <label>Bracket Size:
+                <select id="tr-size">
+                    <option>8</option><option>16</option><option>32</option>
+                </select>
+            </label>
+            <label>Best-of:
+                <select id="tr-bestof">
+                    <option value="3">3</option>
+                    <option value="5">5</option>
+                </select>
+            </label>
+            <label>Seeding:
+                <select id="tr-seed">
+                    <option value="elo">By ELO</option>
+                    <option value="random">Random</option>
+                </select>
+            </label>
+            <button id="tr-generate">Generate Tournament</button>
+            <button id="tr-clear">Clear</button>
+        </div>
+        <div id="tr-bracket-view"></div>
+        <div id="tr-stats-view"></div>
+        <div id="tr-history-view"></div>
+    `;
+    // Attach event listeners
+    document.getElementById('tr-generate').onclick = function() {
+        let size = parseInt(document.getElementById('tr-size').value);
+        let bestOf = parseInt(document.getElementById('tr-bestof').value);
+        let seedBy = document.getElementById('tr-seed').value;
+        // Use AI players for all slots
+        let seedPlayers = [];
+        for (let i=0;i<size;++i) {
+            let p = allPlayers[i] || new Player('ai'+i, 'AI-'+(i+1));
+            p.isProvisional = false; // make them look like real
+            p.rating = 1500 + Math.floor(Math.random()*600-300); // randomish for demo
+            seedPlayers.push(p);
+        }
+        tournament = new Tournament({
+            size: size,
+            bestOf: bestOf,
+            players: seedPlayers,
+            seedBy: seedBy,
+            admin: player
+        });
+        tournament.generateBracket();
+        tournament.renderBracket('tr-bracket-view');
+        tournament.renderStats('tr-stats-view');
+        tournament.renderHistory('tr-history-view');
+        setupChampionCelebration();
+    };
+    document.getElementById('tr-clear').onclick = function() {
+        if (window.confirm('Clear current tournament?')) {
+            tournament = null;
+            document.getElementById('tr-bracket-view').innerHTML = '';
+            document.getElementById('tr-stats-view').innerHTML = '';
+        }
+    };
 }
-document.addEventListener('DOMContentLoaded', function () {
-    setupPlayer();
-    setupProfilePanel();
-    startGame();
-    const startBtn = document.getElementById('start-btn');
-    const pauseBtn = document.getElementById('pause-btn');
-    const resetBtn = document.getElementById('reset-btn');
-    startBtn.onclick = function () {
-        ai.enable();
-    };
-    pauseBtn.onclick = function () {
-        ai.disable();
-    };
-    resetBtn.onclick = function () {
-        startGame();
-    };
-});
+// Small champion celebration
+function setupChampionCelebration() {
+    if (!tournament || tournament.status !== 'finished' || !tournament.champion) return;
+    let champEl = document.querySelector('.tr-champion');
+    if (!champEl) return;
+    champEl.style.animation = 'champFlash 1.5s infinite';
+    // Optional: Add confetti or sound here
+}
+
+// ON PAGE LOAD
+if (typeof window !== 'undefined') {
+    window.addEventListener('DOMContentLoaded', function() {
+        setupPlayer();
+        setupProfilePanel();
+        leaderboard.render(); // ELO panel
+        setupTournamentPanel(); // Injects tournament panel UI
+    });
+}
