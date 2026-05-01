@@ -51,8 +51,8 @@ class Renderer {
         }
         // Draw incoming garbage visual bar
         this.drawGarbageBars();
-        // Combo effect overlay...
-        // ... (unchanged)
+        // Combo visual/audio feedback
+        this.drawComboEffect();
         if (theme && theme.boardFg) {
             this.gameCtx.strokeStyle = theme.boardFg;
             this.gameCtx.lineWidth = 3;
@@ -63,62 +63,79 @@ class Renderer {
         if (!this.game.currentPiece) return;
         const theme = (typeof window !== 'undefined' && window.TetrisTheme) ? window.TetrisTheme.currentTheme() : null;
         const piece = this.game.currentPiece;
-        const pieceColor = theme && theme.pieces && theme.pieces[piece.type] ? theme.pieces[piece.type] : piece.color;
         for (let row = 0; row < piece.shape.length; row++) {
             for (let col = 0; col < piece.shape[row].length; col++) {
                 if (piece.shape[row][col]) {
-                    this.drawBlock(
-                        this.gameCtx,
-                        piece.x + col,
-                        piece.y + row,
-                        pieceColor
-                    );
+                    let color = piece.color;
+                    if (theme && theme.pieceColors && theme.pieceColors[piece.type]) color = theme.pieceColors[piece.type];
+                    this.drawBlock(this.gameCtx, piece.x + col, piece.y + row, color);
+                }
+            }
+        }
+    }
+    drawNextPiece() {
+        if (!this.game.nextPiece) return;
+        this.nextCtx.clearRect(0, 0, this.nextCanvas.width, this.nextCanvas.height);
+        const p = this.game.nextPiece;
+        const size = this.blockSize;
+        for (let row = 0; row < p.shape.length; row++) {
+            for (let col = 0; col < p.shape[row].length; col++) {
+                if (p.shape[row][col]) {
+                    this.drawBlock(this.nextCtx, col + 1, row + 1, p.color, size * 0.8);
                 }
             }
         }
     }
     drawGarbageBars() {
-        // Draw garbage bar on left for incoming, right for outgoing
-        let garbageIncoming = this.game.visualIncomingGarbage || this.game.garbageQueue;
-        let garbageOutgoing = this.game.visualOutgoingGarbage || this.game.pendingSentGarbage;
-        // Incoming bar (left, red)
-        if (garbageIncoming > 0) {
-            let h = Math.min(garbageIncoming, this.game.rows) * this.blockSize;
-            this.gameCtx.save();
-            this.gameCtx.fillStyle = '#e74c3c';
-            this.gameCtx.globalAlpha = 0.65;
-            this.gameCtx.fillRect(0, this.gameCanvas.height - h, 10, h);
-            this.gameCtx.restore();
+        // Garbage bar visuals can be added here if needed
+        // For now nothing drawn
+    }
+    drawComboEffect() {
+        if (typeof document === 'undefined') return;
+        let effectDiv = document.getElementById('combo-effect');
+        let info = this.game.getComboEffectInfo();
+        if (!info) {
+            if (effectDiv) effectDiv.style.display = 'none';
+            return;
         }
-        // Outgoing bar (right, orange)
-        if (garbageOutgoing > 0) {
-            let h = Math.min(garbageOutgoing, this.game.rows) * this.blockSize;
-            this.gameCtx.save();
-            this.gameCtx.fillStyle = '#ffa500';
-            this.gameCtx.globalAlpha = 0.65;
-            this.gameCtx.fillRect(this.gameCanvas.width - 10, this.gameCanvas.height - h, 10, h);
-            this.gameCtx.restore();
+        effectDiv.style.display = 'block';
+        // Choose effect text and style based on type
+        let style = '';
+        let text = '';
+        if (info.type === 'milestone') {
+            text = `COMBO x${info.counter}!`;
+            style = 'color:#ffd700;text-shadow:0 0 12px #ffd700,2px 2px 8px #222;font-size:3em;'
+        } else if (info.type === 'normal') {
+            text = `Combo x${info.counter}`;
+            style = 'color:#00ffa0;text-shadow:0 0 8px #00ffa0,2px 2px 8px #222;font-size:2.2em;'
+        } else if (info.type === 'break') {
+            text = 'Combo Broken!';
+            style = 'color:#fff;text-shadow:0 0 10px #e00,2px 2px 10px #000;font-size:2em;'
         }
-        // Clear notification text
-        if (this.game.garbageNotify.timer > 0) {
-            if (this.game.garbageNotify.sent > 0) {
-                this.gameCtx.save();
-                this.gameCtx.font = 'bold 1.4em Arial';
-                this.gameCtx.fillStyle = '#ffa500';
-                this.gameCtx.textAlign = 'right';
-                this.gameCtx.fillText('Sent ' + this.game.garbageNotify.sent + '!', this.gameCanvas.width - 12, 50);
-                this.gameCtx.restore();
-            }
-            if (this.game.garbageNotify.received > 0) {
-                this.gameCtx.save();
-                this.gameCtx.font = 'bold 1.4em Arial';
-                this.gameCtx.fillStyle = '#e74c3c';
-                this.gameCtx.textAlign = 'left';
-                this.gameCtx.fillText('Received ' + this.game.garbageNotify.received + '!', 16, 50);
-                this.gameCtx.restore();
+        effectDiv.innerText = text;
+        effectDiv.setAttribute('style', `display:block;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:100;pointer-events:none;${style}`);
+        // Fade effect timer
+        if (this.game.comboEffectTimer > 0) {
+            this.game.comboEffectTimer--;
+            if (this.game.comboEffectTimer <= 0) {
+                effectDiv.style.display = 'none';
             }
         }
     }
+    updateInfoPanel() {
+        if (typeof document==='undefined') return;
+        let scoreDiv = document.getElementById('score');
+        if (scoreDiv) scoreDiv.innerText = this.game.score;
+
+        let linesDiv = document.getElementById('lines');
+        if (linesDiv) linesDiv.innerText = 'Lines: ' + this.game.lines;
+        let levelDiv = document.getElementById('level');
+        if (levelDiv) levelDiv.innerText = 'Level: ' + this.game.level;
+        let comboDiv = document.getElementById('combo');
+        if (comboDiv) comboDiv.innerText = this.game.comboCounter;
+        let maxComboDiv = document.getElementById('max-combo');
+        if (maxComboDiv) maxComboDiv.innerText = 'Max Combo: ' + this.game.maxCombo;
+    }
 }
-if (typeof window !== 'undefined') window.Renderer = Renderer;
-if (typeof module !== 'undefined' && module.exports) module.exports = Renderer;
+if(typeof module!=="undefined") module.exports=Renderer;
+else window.Renderer = Renderer;

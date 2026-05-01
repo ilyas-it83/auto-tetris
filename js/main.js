@@ -81,100 +81,86 @@ function setupProfilePanel() {
 function updateProfileUI() {
     if (typeof document === 'undefined' || !document) return;
     const panel = document.getElementById('profile-panel');
-    if (!panel || !player) return;
-    let html = `<h3>Profile</h3>`;
-    html += `<div><b>Name:</b> <span id='profile-name'>${player.name}</span></div>`;
-    html += `<div><b>Rating:</b> <span id='profile-rating'>${player.rating}</span> ${player.isProvisional ? '<span style="font-size:0.9em;color:#ff0' + '">(P)</span>' : ''}</div>`;
-    html += `<div><b>Games:</b> ${player.gamesPlayed}</div>`;
-    panel.innerHTML = html;
+    if (!panel) return;
+    let name = player ? player.name : '';
+    panel.innerHTML = `<h3>Profile</h3><div>Name: <b>${name}</b></div>`;
 }
-
-// --- TOURNAMENT MODE ---
-function setupTournamentPanel() {
-    if (typeof document === 'undefined') return;
-    let trPanel = document.getElementById('tournament-panel');
-    if (!trPanel) {
-        trPanel = document.createElement('div');
-        trPanel.id = 'tournament-panel';
-        trPanel.className = 'tournament-panel';
-        document.body.appendChild(trPanel);
+function setupGameAndAI() {
+    game = new TetrisGame();
+    ai = new AIPlayer(game);
+    const gameCanvas = document.getElementById('game-canvas');
+    const nextCanvas = document.getElementById('next-canvas');
+    renderer = new Renderer(gameCanvas, nextCanvas, game);
+}
+function startGameLoop() {
+    if (gameLoop) clearInterval(gameLoop);
+    gameLoop = setInterval(gameRenderTick, 1000/60);
+}
+function gameRenderTick() {
+    renderer.drawGrid();
+    renderer.drawPiece();
+    renderer.drawNextPiece();
+    renderer.updateInfoPanel();
+}
+// AI Game Flow
+function startAI() {
+    ai.enable();
+    if (aiLoop) clearInterval(aiLoop);
+    aiLoop = setInterval(aiTick, 70);
+}
+function pauseAI() {
+    ai.disable();
+    if (aiLoop) clearInterval(aiLoop);
+}
+function resetGame() {
+    pauseAI();
+    game.reset();
+    startGameLoop();
+    renderer.updateInfoPanel();
+    renderer.drawGrid();
+    renderer.drawPiece();
+    renderer.drawNextPiece();
+}
+function aiTick() {
+    if (game.gameOver) {
+        pauseAI();
+        return;
     }
-    trPanel.innerHTML = `
-        <h2>Tournament Mode</h2>
-        <div id="tr-config">
-            <label>Bracket Size:
-                <select id="tr-size">
-                    <option>8</option><option>16</option><option>32</option>
-                </select>
-            </label>
-            <label>Best-of:
-                <select id="tr-bestof">
-                    <option value="3">3</option>
-                    <option value="5">5</option>
-                </select>
-            </label>
-            <label>Seeding:
-                <select id="tr-seed">
-                    <option value="elo">By ELO</option>
-                    <option value="random">Random</option>
-                </select>
-            </label>
-            <button id="tr-generate">Generate Tournament</button>
-            <button id="tr-clear">Clear</button>
-        </div>
-        <div id="tr-bracket-view"></div>
-        <div id="tr-stats-view"></div>
-        <div id="tr-history-view"></div>
-    `;
-    // Attach event listeners
-    document.getElementById('tr-generate').onclick = function() {
-        let size = parseInt(document.getElementById('tr-size').value);
-        let bestOf = parseInt(document.getElementById('tr-bestof').value);
-        let seedBy = document.getElementById('tr-seed').value;
-        // Use AI players for all slots
-        let seedPlayers = [];
-        for (let i=0;i<size;++i) {
-            let p = allPlayers[i] || new Player('ai'+i, 'AI-'+(i+1));
-            p.isProvisional = false; // make them look like real
-            p.rating = 1500 + Math.floor(Math.random()*600-300); // randomish for demo
-            seedPlayers.push(p);
-        }
-        tournament = new Tournament({
-            size: size,
-            bestOf: bestOf,
-            players: seedPlayers,
-            seedBy: seedBy,
-            admin: player
-        });
-        tournament.generateBracket();
-        tournament.renderBracket('tr-bracket-view');
-        tournament.renderStats('tr-stats-view');
-        tournament.renderHistory('tr-history-view');
-        setupChampionCelebration();
+    // AI makes a move toward best position
+    let move = ai.findBestMove();
+    if (!move) {
+        // hard drop if stuck
+        game.drop();
+        return;
+    }
+    if (move.rotation) {
+        for (let r=0;r<move.rotation;r++) game.rotate();
+    }
+    if (typeof move.x === 'number') {
+        while (game.currentPiece.x < move.x) game.moveRight();
+        while (game.currentPiece.x > move.x) game.moveLeft();
+    }
+    // drop piece
+    game.drop();
+}
+// Button Events
+function setupButtons() {
+    if (typeof document==='undefined') return;
+    document.getElementById('start-btn').onclick = function(){
+        startAI();
     };
-    document.getElementById('tr-clear').onclick = function() {
-        if (window.confirm('Clear current tournament?')) {
-            tournament = null;
-            document.getElementById('tr-bracket-view').innerHTML = '';
-            document.getElementById('tr-stats-view').innerHTML = '';
-        }
+    document.getElementById('pause-btn').onclick = function(){
+        pauseAI();
+    };
+    document.getElementById('reset-btn').onclick = function(){
+        resetGame();
     };
 }
-// Small champion celebration
-function setupChampionCelebration() {
-    if (!tournament || tournament.status !== 'finished' || !tournament.champion) return;
-    let champEl = document.querySelector('.tr-champion');
-    if (!champEl) return;
-    champEl.style.animation = 'champFlash 1.5s infinite';
-    // Optional: Add confetti or sound here
-}
-
-// ON PAGE LOAD
-if (typeof window !== 'undefined') {
-    window.addEventListener('DOMContentLoaded', function() {
-        setupPlayer();
-        setupProfilePanel();
-        leaderboard.render(); // ELO panel
-        setupTournamentPanel(); // Injects tournament panel UI
-    });
-}
+// Initialize
+window.onload = function() {
+    setupPlayer();
+    setupProfilePanel();
+    setupGameAndAI();
+    setupButtons();
+    resetGame();
+};
