@@ -4,6 +4,8 @@ let renderer;
 let gameLoop;
 let aiLoop;
 let garbageTestInterval = null;
+let tournament;
+let tournamentUI;
 
 function init() {
     const gameCanvas = document.getElementById('game-canvas');
@@ -21,6 +23,19 @@ function init() {
             game.garbageQueue += Math.floor(Math.random() * 2);
         }
     }, 3000);
+
+    // Tournament setup (sample players)
+    let players = [];
+    for (let i = 0; i < 8; i++) {
+        players.push({
+            id: 'p' + (i + 1),
+            name: 'AI-' + (i + 1),
+            elo: 1200 + i * 50 // sample ELOs
+        });
+    }
+    tournament = new Tournament(players, { matchMode: 'best-of-3' });
+    tournament.setAdminMode(true);
+    tournamentUI = new TournamentUI(tournament, 'tournament-panel');
 }
 
 function setupControls() {
