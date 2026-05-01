@@ -1,3 +1,4 @@
+// main.js
 let game;
 let ai;
 let renderer;
@@ -8,6 +9,7 @@ let player = null;
 let allPlayers = [];
 let queue = null;
 let leaderboard = null;
+let tournament = null;
 
 function setupPlayer() {
     let name = (typeof localStorage !== 'undefined' && localStorage) ? localStorage.getItem('playerName') : null;
@@ -71,58 +73,47 @@ function drawRatingHistoryGraph() {
     ctx.lineWidth = 2;
     ctx.beginPath();
     for (let i = 0; i < hist.length; i++) {
-        ctx.lineTo(
-            padding + (w-padding*2) * i/(hist.length-1),
-            h-padding - (h-padding*2) * (hist[i].rating-minR)/(maxR-minR)
-        );
+        ctx.lineTo(padding + i * ((w - 2 * padding) / (hist.length - 1)),
+            h - padding - ((hist[i].rating - minR) / (maxR - minR + 1)) * (h - 2 * padding));
     }
     ctx.stroke();
 }
 
-// Theme system
-if (!window.TetrisTheme) {
-    // Just in case theme.js isn't loaded yet, delay setup
-    var themeSetupInterval = setInterval(() => {
-        if (window.TetrisTheme) {
-            window.TetrisTheme.loadSavedTheme();
-            clearInterval(themeSetupInterval);
-        }
-    }, 50);
-} else {
-    window.TetrisTheme.loadSavedTheme();
+function setupTournamentPanel() {
+    const existing = document.getElementById('tournament-panel');
+    if (!existing) {
+        const div = document.createElement('div');
+        div.id = 'tournament-panel';
+        div.className = 'tournament-panel';
+        document.body.appendChild(div);
+    }
+    if (typeof Tournament !== 'undefined') {
+        let bracketSize = 8;
+        let matchType = 'bo3';
+        // For demo, auto-create with allPlayers
+        tournament = new Tournament({
+            players: allPlayers.slice(),
+            bracketSize: bracketSize,
+            matchType: matchType,
+            adminId: player.id
+        });
+        tournament.setNotificationCallback(function(match) {
+            // Simple notification
+            if (typeof document !== 'undefined') {
+                const msg = `Match scheduled: ${match.p1.name} vs ${match.p2.name}`;
+                if (window.Notification && Notification.permission === 'granted') {
+                    new Notification(msg);
+                }
+            }
+        });
+        new TournamentUI(tournament, 'tournament-panel');
+    }
 }
 
-// Inject theme control button
-if (typeof document !== 'undefined' && document) {
-    let themeBtn = document.createElement('button');
-    themeBtn.id = 'open-theme-btn';
-    themeBtn.innerText = 'Theme Settings';
-    themeBtn.style.position = 'fixed';
-    themeBtn.style.top = '15px';
-    themeBtn.style.right = '12px';
-    themeBtn.style.zIndex = '150';
-    themeBtn.style.background = '#222';
-    themeBtn.style.color = '#FFD600';
-    themeBtn.style.fontSize = '1em';
-    themeBtn.style.borderRadius = '6px';
-    themeBtn.style.fontWeight = 'bold';
-    themeBtn.style.padding = '9px 16px';
-    themeBtn.style.boxShadow = '0 4px 16px rgba(0,0,0,0.25)';
-    themeBtn.onclick = function(){ window.openThemePanel(); window.setupThemePanelEventHandlers(); };
-    document.body.appendChild(themeBtn);
-}
-
-// Listen for theme changes and update renderer
-if (typeof document !== 'undefined' && document) {
-    document.addEventListener('theme-changed', evt => {
-        if (renderer) {
-            renderer.drawGrid();
-            renderer.drawPiece();
-            renderer.drawGhost();
-            renderer.drawNext();
-        }
-        // Optionally update page background
-        const theme = window.TetrisTheme.currentTheme();
-        document.body.style.background = theme && theme.boardBg ? theme.boardBg : '';
-    });
+// Run initialization
+if (typeof document !== 'undefined') {
+    setupPlayer();
+    setupProfilePanel();
+    setupTournamentPanel();
+    // ... rest of game init ...
 }

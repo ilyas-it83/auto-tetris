@@ -140,9 +140,63 @@ button:disabled {
     display: inline-block;
     box-shadow: 0 2px 12px rgba(0,0,0,0.24);
     text-align: left;
-    min-width: 180px;
+    min-width: 240px;
 }
-/* Garbage line visual feedback enhancements */
-#game-canvas {
-    box-shadow: 0 0 0 3px rgba(255,0,0,0.11);
+/* Tournament bracket styles */
+.tournament-panel {
+    margin-top: 30px;
+    background: rgba(0,0,0,0.2);
+    padding: 14px 22px;
+    border-radius: 8px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.20);
+    min-width: 520px;
+    color: #fff;
+}
+.tournament-bracket {
+    margin: 16px auto;
+    width: 100%;
+    border-collapse: collapse;
+}
+.tournament-bracket th {
+    background: #667eea;
+    padding: 6px 2px;
+    font-weight: bold;
+    font-size: 1.0em;
+    color: #fff;
+    border-radius: 6px;
+    text-align: center;
+}
+.bracket-cell {
+    padding: 6px;
+    border: 1px solid rgba(255,255,255,0.1);
+    min-width: 108px;
+    font-size: 0.9em;
+    background: rgba(76,20,71,0.13);
+    border-radius: 4px;
+}
+.match-cell {
+    padding: 2px 2px;
+}
+.match-winner {
+    color: #ffd700;
+    font-weight: bold;
+    font-size: 0.98em;
+}
+.champion-celebration {
+    margin-top: 18px;
+    padding: 8px;
+    background: #52fae2;
+    color: #442;
+    border-radius: 7px;
+    box-shadow: 0 1px 5px rgb(33,255,190,0.21);
+    text-align: center;
+    font-size: 1.6em;
+}
+.tournament-stats {
+    margin-top: 14px;
+    font-size: 1em;
+}
+.tournament-controls {
+    margin-top: 14px;
+    text-align: center;
 }
