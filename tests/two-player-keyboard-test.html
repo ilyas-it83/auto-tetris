@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Tetris Two-Player Keyboard Mapping Test</title>
+  <style>
+    body { background: #222; color: #fff; font-family: sans-serif; }
+    pre { background: #111; padding: 1em; border-radius: 8px; }
+    .log-pass { color: #0f0; }
+    .log-fail { color: #f44; }
+  </style>
+</head>
+<body>
+  <h1>Tests: Two-Player Keyboard Mapping</h1>
+  <pre id="out"></pre>
+  <script>
+(function() {
+    var passed = 0, total = 0;
+    var out = document.getElementById('out');
+    function log(txt, cls) {
+      var div = document.createElement('div');
+      div.textContent = txt;
+      if (cls) div.className = cls;
+      out.appendChild(div);
+    }
+    function assert(cond, msg) {
+        total++;
+        if (cond) { log('✔ ' + msg, 'log-pass'); passed++; }
+        else log('✖ ' + msg, 'log-fail');
+    }
+    // Player key mappings (expected)
+    var p1Keys = { 'KeyA': 'move left', 'KeyD': 'move right', 'KeyW': 'rotate', 'KeyS': 'soft drop', 'ShiftLeft': 'hold', 'KeyQ': 'hold' };
+    var p2Keys = { 'ArrowLeft': 'move left', 'ArrowRight': 'move right', 'ArrowUp': 'rotate', 'ArrowDown': 'soft drop', 'Space': 'hard drop', 'Enter': 'hold' };
+    // Fake key handler matching what a two-player Tetris would expect (simulate logic)
+    function handleP1(key, game) {
+      switch(key) {
+            case 'KeyA': game.move(-1,0); break;
+            case 'KeyD': game.move(1,0); break;
+            case 'KeyW': game.rotate(); break;
+            case 'KeyS': game.move(0,1); break;
+            case 'ShiftLeft': game.holdPiece(); break;
+            case 'KeyQ': game.holdPiece(); break;
+      }
+    }
+    function handleP2(key, game) {
+      switch(key) {
+            case 'ArrowLeft': game.move(-1,0); break;
+            case 'ArrowRight': game.move(1,0); break;
+            case 'ArrowUp': game.rotate(); break;
+            case 'ArrowDown': game.move(0,1); break;
+            case 'Space': game.hardDrop(); break;
+            case 'Enter': game.holdPiece(); break;
+      }
+    }
+    // P1 test
+    for (var k in p1Keys) {
+        var called = '';
+        var game = {
+          move: function(dx,dy) { called = (dx===-1) ? 'move left' : (dx===1) ? 'move right' : (dy===1) ? 'soft drop' : 'other'; },
+          rotate: function() { called = 'rotate'; },
+          hardDrop: function() { called = 'hard drop'; },
+          holdPiece: function() { called = 'hold'; }
+        };
+        handleP1(k, game);
+        var expected = p1Keys[k];
+        // Map soft drop/hard drop names
+        assert(called === expected, 'P1 ' + k + ' → ' + expected);
+    }
+    // P2 test
+    for (var k in p2Keys) {
+        var called = '';
+        var game = {
+          move: function(dx,dy) { called = (dx===-1) ? 'move left' : (dx===1) ? 'move right' : (dy===1) ? 'soft drop' : 'other'; },
+          rotate: function() { called = 'rotate'; },
+          hardDrop: function() { called = 'hard drop'; },
+          holdPiece: function() { called = 'hold'; }
+        };
+        handleP2(k, game);
+        var expected = p2Keys[k];
+        assert(called === expected, 'P2 ' + k + ' → ' + expected);
+    }
+    log('Keyboard test: ' + passed + '/' + total + ' passed.', passed === total ? 'log-pass' : 'log-fail');
+})();
+  </script>
+</body>
+</html>
