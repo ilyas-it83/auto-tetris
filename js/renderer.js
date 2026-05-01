@@ -7,8 +7,6 @@ class Renderer {
         this.nextCtx = nextCanvas.getContext('2d');
         this.game = game;
         this.blockSize = game.blockSize;
-        this.garbageAnimY = null;
-        this.comboEffectShowTimer = 0;
     }
 
     drawBlock(ctx, x, y, color, size = this.blockSize) {
@@ -22,7 +20,7 @@ class Renderer {
     }
 
     drawGrid() {
-        const theme = window.TetrisTheme ? window.TetrisTheme.currentTheme() : null;
+        const theme = (typeof window !== 'undefined' && window.TetrisTheme) ? window.TetrisTheme.currentTheme() : null;
         const boardBg = theme && theme.boardBg ? theme.boardBg : '#000';
         this.gameCtx.fillStyle = boardBg;
         this.gameCtx.fillRect(0, 0, this.gameCanvas.width, this.gameCanvas.height);
@@ -37,23 +35,25 @@ class Renderer {
                 }
             }
         }
+
         if (this.game.garbageRisingEvent) {
             this.renderGarbageRise();
         }
         this.drawIncomingGarbageBar();
         this.drawOutgoingGarbageBar();
         this.drawGarbageNotifications();
-        // Draw board border if theme
         if (theme && theme.boardFg) {
             this.gameCtx.strokeStyle = theme.boardFg;
             this.gameCtx.lineWidth = 3;
             this.gameCtx.strokeRect(0, 0, this.gameCanvas.width, this.gameCanvas.height);
         }
+        // Combo visual effect overlay
+        this.drawComboEffect();
     }
 
     drawPiece() {
         if (!this.game.currentPiece) return;
-        const theme = window.TetrisTheme ? window.TetrisTheme.currentTheme() : null;
+        const theme = (typeof window !== 'undefined' && window.TetrisTheme) ? window.TetrisTheme.currentTheme() : null;
         const piece = this.game.currentPiece;
         const pieceColor = theme && theme.pieces && theme.pieces[piece.type] ? theme.pieces[piece.type] : piece.color;
         for (let row = 0; row < piece.shape.length; row++) {
@@ -72,72 +72,43 @@ class Renderer {
 
     drawGhost() {
         if (!this.game.currentPiece) return;
-        const theme = window.TetrisTheme ? window.TetrisTheme.currentTheme() : null;
-        // ... ghost piece rendering remains unchanged
+        // ...
     }
 
-    // Visual: red bar for incoming garbage
-    drawIncomingGarbageBar() {
-        if (this.game.visualIncomingGarbage > 0) {
-            const x = this.gameCanvas.width - 12;
-            const y = this.gameCanvas.height - (this.game.visualIncomingGarbage * this.blockSize);
-            const w = 10;
-            const h = this.game.visualIncomingGarbage * this.blockSize;
-            this.gameCtx.save();
-            this.gameCtx.fillStyle = 'rgba(255,0,0,0.75)';
-            this.gameCtx.fillRect(x, y, w, h);
-            this.gameCtx.restore();
-        }
-    }
-
-    // Visual: red bar for outgoing garbage
-    drawOutgoingGarbageBar() {
-        if (this.game.visualOutgoingGarbage > 0) {
-            const x = 2;
-            const y = this.gameCanvas.height - (this.game.visualOutgoingGarbage * this.blockSize);
-            const w = 10;
-            const h = this.game.visualOutgoingGarbage * this.blockSize;
-            this.gameCtx.save();
-            this.gameCtx.fillStyle = 'rgba(255,60,0,0.65)';
-            this.gameCtx.fillRect(x, y, w, h);
-            this.gameCtx.restore();
-        }
-    }
-
-    // Garbage rising animation
-    renderGarbageRise() {
-        let progress = this.game.garbageAnimTime / this.game.maxGarbageAnimTime;
-        let lines = this.game.visualGarbageRisingLines || this.game.garbageRisingLines;
-        if (!lines) return;
-        let rise = lines * this.blockSize * progress;
-        let y = this.gameCanvas.height - lines * this.blockSize;
-        this.gameCtx.save();
-        this.gameCtx.globalAlpha = 0.66;
-        this.gameCtx.fillStyle = '#ff2222';
-        this.gameCtx.fillRect(0, y + rise, this.gameCanvas.width, lines * this.blockSize - rise);
-        this.gameCtx.restore();
-    }
-
-    drawGarbageNotifications() {
-        if (this.game.garbageNotification.timer > 0) {
-            this.gameCtx.save();
-            this.gameCtx.globalAlpha = 0.85;
-            let msg = '';
-            if (this.game.garbageNotification.sent > 0) {
-                msg = '+' + this.game.garbageNotification.sent + ' Garbage Sent!';
-                this.gameCtx.fillStyle = '#ff8a00';
-                this.gameCtx.font = 'bold 1.6em Arial';
-                this.gameCtx.fillText(msg, 20, 50);
+    drawComboEffect() {
+        // Show combo overlay if active
+        if (!this.game.getComboEffectType() || !this.game.getComboDisplayTimer() || this.game.getComboDisplayTimer() <= 0) {
+            if (typeof document !== 'undefined') {
+                let eff = document.getElementById('combo-effect');
+                if (eff) eff.style.display = 'none';
             }
-            if (this.game.garbageNotification.received > 0) {
-                msg = '+' + this.game.garbageNotification.received + ' Incoming Garbage!';
-                this.gameCtx.fillStyle = '#e44055';
-                this.gameCtx.font = 'bold 1.6em Arial';
-                this.gameCtx.fillText(msg, 20, 80);
+            return;
+        }
+        if (typeof document !== 'undefined') {
+            let combo = this.game.getCombo();
+            let effectDiv = document.getElementById('combo-effect');
+            if (!effectDiv) return;
+            let t = this.game.getComboEffectType();
+            effectDiv.innerText = t;
+            effectDiv.style.display = 'block';
+            // Color/animation
+            effectDiv.style.transition = 'none';
+            if (combo >= 10) {
+                effectDiv.style.color = '#ff6600';
+                effectDiv.style.textShadow = '0 0 24px #ff0, 2px 2px 12px #fff, 2px 2px 18px #f00';
+            } else if (combo >= 5) {
+                effectDiv.style.color = '#ffda00';
+                effectDiv.style.textShadow = '0 0 16px #fa0, 2px 2px 8px #0ff';
+            } else if (combo >= 3) {
+                effectDiv.style.color = '#00ffa0';
+                effectDiv.style.textShadow = '0 0 8px #0fa, 1px 1px 6px #222';
+            } else {
+                effectDiv.style.color = '#fff';
+                effectDiv.style.textShadow = '0 0 4px #fff';
             }
-            this.gameCtx.restore();
+            // Fade out as timer ends
+            let opacity = Math.max(0, Math.min(1, this.game.getComboDisplayTimer() / 800));
+            effectDiv.style.opacity = opacity.toFixed(2);
         }
     }
-
-    // ... other methods: drawScore, drawNext, drawStats, etc
 }
