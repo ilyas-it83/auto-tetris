@@ -142,7 +142,28 @@ button:disabled {
     min-width: 260px;
     max-width: 320px;
 }
-/* Garbage bars visual */
-#game-canvas {
-    overflow: visible;
+
+/* Combo Milestone Anim tweaks */
+#combo-effect {
+    text-shadow: 0 0 12px #ffd700, 2px 2px 8px #222, 0 0 32px #00ffa0;
+    filter: drop-shadow(2px 4px 6px #2229);
+    transition: opacity 0.18s;
+    animation: comboPop 0.32s cubic-bezier(.63,1.58,.56,1.01) alternate;
+}
+@keyframes comboPop {
+    0% {
+        transform: scale(0.8) translate(-50%,-50%);
+        filter: blur(3px);
+        opacity: 0.2;
+    }
+    55% {
+        transform: scale(1.12) translate(-50%,-50%);
+        filter: blur(0px);
+        opacity: 1;
+    }
+    100% {
+        transform: scale(1) translate(-50%,-50%);
+        filter: blur(0px);
+        opacity: 1;
+    }
 }

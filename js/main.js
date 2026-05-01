@@ -71,61 +71,105 @@ function drawRatingHistoryGraph() {
     ctx.lineWidth = 2;
     ctx.beginPath();
     for (let i = 0; i < hist.length; i++) {
-        const x = padding + i * (w - 2 * padding) / (hist.length - 1);
-        const y = h - padding - ((hist[i].rating - minR) / (maxR - minR + 1e-6)) * (h - 2 * padding);
+        const t = i / (hist.length - 1);
+        const x = padding + t * (w - padding * 2);
+        const y = h - padding - ((hist[i].rating - minR) / (maxR - minR)) * (h - padding * 2);
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
     }
     ctx.stroke();
-    ctx.fillStyle = '#ffd700';
-    ctx.font = 'bold 12px Arial';
-    ctx.fillText('Rating', 10, 16);
 }
 
-// --- Game/renderer setup ----
+function setScore(val) {
+    if (typeof document !== 'undefined' && document) {
+        document.getElementById('score').textContent = val;
+    }
+}
+function setLines(val) {
+    if (typeof document !== 'undefined' && document) {
+        document.getElementById('lines').textContent = 'Lines: ' + val;
+    }
+}
+function setLevel(val) {
+    if (typeof document !== 'undefined' && document) {
+        document.getElementById('level').textContent = 'Level: ' + val;
+    }
+}
+function setCombo(val) {
+    if (typeof document !== 'undefined' && document) {
+        document.getElementById('combo').textContent = val;
+    }
+}
+function setMaxCombo(val) {
+    if (typeof document !== 'undefined' && document) {
+        document.getElementById('max-combo').textContent = 'Max Combo: ' + val;
+    }
+}
+
+function updateStatsPanel() {
+    setScore(game.score);
+    setLines(game.lines);
+    setLevel(game.level);
+    setCombo(game.getCurrentCombo());
+    setMaxCombo(game.getMaxCombo());
+}
+
+function setupComboAudio() {
+    const el = document.getElementById('combo-sound');
+    if (el && game.setComboAudio) {
+        game.setComboAudio(el);
+    }
+}
+
+function mainGameLoop() {
+    if (!game.gameOver && !game.paused) {
+        // Usual tick logic ...
+        // (simplification for this demo)
+        if (!game.currentPiece) {
+            game.spawnPiece();
+        } else {
+            if (!game.collision(0, 1)) {
+                game.currentPiece.y++;
+            } else {
+                game.hardDrop();
+            }
+        }
+    }
+    updateStatsPanel();
+    renderer.updateUI();
+    // Decrement combo effect timer for rendering
+    if (game.comboEffectTimer > 0) {
+        game.comboEffectTimer--;
+        if (game.comboEffectTimer === 0) {
+            game.comboMilestone = false;
+            game.comboBreak = false;
+        }
+    }
+    requestAnimationFrame(mainGameLoop);
+}
+
 function startGame() {
-    if (!game) {
-        game = new TetrisGame();
-    }
-    if (!renderer) {
-        renderer = new Renderer(
-            document.getElementById('game-canvas'),
-            document.getElementById('next-canvas'),
-            game
-        );
-    }
+    game = new TetrisGame();
+    renderer = new Renderer(document.getElementById('game-canvas'), document.getElementById('next-canvas'), game);
     ai = new AIPlayer(game);
-    renderer.draw();
-    gameLoop = setInterval(() => {
-        // Main game tick
-        // ... Handle game logic
-        // Garbage bar update/animation
-        game.updateGarbageBars();
-        game.tickGarbageAnimation();
-        renderer.draw();
-        // Demo: every 20 sec, queue incoming garbage
-        if (Math.random() > 0.997 && !game.gameOver) {
-            game.queueIncomingGarbage(Math.floor(Math.random() * 4) + 1);
-        }
-        // Apply garbage lines every X sec if has queue
-        if (game.garbageQueue > 0 && Math.random() > 0.997) {
-            game.applyGarbageLines();
-        }
-    }, 41);
+    setupComboAudio();
+    updateStatsPanel();
+    document.getElementById('start-btn').onclick = function () {
+        ai.enable();
+        game.paused = false;
+    };
+    document.getElementById('pause-btn').onclick = function () {
+        game.paused = true;
+        ai.disable();
+    };
+    document.getElementById('reset-btn').onclick = function () {
+        startGame();
+    };
+    mainGameLoop();
 }
 
 window.onload = function () {
-    startGame();
     setupPlayer();
     setupProfilePanel();
-    document.getElementById('start-btn').onclick = () => {
-        if (ai) ai.enable();
-    };
-    document.getElementById('pause-btn').onclick = () => {
-        if (ai) ai.disable();
-    };
-    document.getElementById('reset-btn').onclick = () => {
-        if (game) game.reset();
-        renderer.draw();
-    };
+    startGame();
 };
