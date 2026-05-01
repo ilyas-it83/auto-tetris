@@ -43,7 +43,6 @@ class Renderer {
                     if (this.game.garbageRiseRows[i][col] === 'garbage') {
                         this.drawBlock(this.gameCtx, col, y, '#990000');
                     } else {
-                        // Draw hole as dark color
                         this.drawBlock(this.gameCtx, col, y, '#222');
                     }
                 }
@@ -63,49 +62,118 @@ class Renderer {
         if (!this.game.currentPiece) return;
         const theme = (typeof window !== 'undefined' && window.TetrisTheme) ? window.TetrisTheme.currentTheme() : null;
         const piece = this.game.currentPiece;
-        let color = piece.color;
-        if (theme && theme.pieceColors && piece.type && theme.pieceColors[piece.type]) {
-            color = theme.pieceColors[piece.type];
-        }
         for (let row = 0; row < piece.shape.length; row++) {
             for (let col = 0; col < piece.shape[row].length; col++) {
                 if (piece.shape[row][col]) {
-                    let x = piece.x + col;
-                    let y = piece.y + row;
-                    if (y >= 0 && x >= 0 && x < this.game.cols && y < this.game.rows) {
-                        this.drawBlock(this.gameCtx, x, y, color);
-                    }
+                    this.drawBlock(this.gameCtx, piece.x + col, piece.y + row, piece.color);
                 }
             }
         }
     }
     drawNextPiece() {
-        if (!this.game.nextPiece) return;
-        this.nextCtx.clearRect(0,0,this.nextCanvas.width,this.nextCanvas.height);
-        const theme = (typeof window !== 'undefined' && window.TetrisTheme) ? window.TetrisTheme.currentTheme() : null;
+        this.nextCtx.clearRect(0, 0, this.nextCanvas.width, this.nextCanvas.height);
         const piece = this.game.nextPiece;
-        let color = piece.color;
-        if (theme && theme.pieceColors && piece.type && theme.pieceColors[piece.type]) {
-            color = theme.pieceColors[piece.type];
-        }
-        // Center piece
-        const size = Math.min(this.nextCanvas.width, this.nextCanvas.height) / Math.max(piece.shape.length, piece.shape[0].length);
-        // Draw shape in center
-        let offsetX = Math.floor((this.nextCanvas.width / 2) - (piece.shape[0].length * size) / 2);
-        let offsetY = Math.floor((this.nextCanvas.height / 2) - (piece.shape.length * size) / 2);
-        for(let row=0;row<piece.shape.length;row++){
-            for(let col=0;col<piece.shape[row].length;col++){
-                if(piece.shape[row][col]){
-                    this.drawBlock(this.nextCtx, col, row, color, size);
+        if (!piece) return;
+        for (let row = 0; row < piece.shape.length; row++) {
+            for (let col = 0; col < piece.shape[row].length; col++) {
+                if (piece.shape[row][col]) {
+                    this.drawBlock(this.nextCtx, col, row, piece.color, 24);
                 }
             }
         }
     }
     drawGarbageBars() {
-        // ... unchanged
+        // Incoming garbage visual: red bar
+        if (this.game.visualIncomingGarbage > 0) {
+            const w = this.gameCanvas.width;
+            const h = 24;
+            this.gameCtx.save();
+            this.gameCtx.globalAlpha = 0.6;
+            this.gameCtx.fillStyle = '#f55';
+            const rows = this.game.visualIncomingGarbage;
+            this.gameCtx.fillRect(0, this.gameCanvas.height - h - 6, w * Math.min(rows, 1), h);
+            if (rows > 1) {
+                this.gameCtx.fillRect(0, this.gameCanvas.height - h - 6, w, h);
+                this.gameCtx.font = 'bold 1.3em Arial';
+                this.gameCtx.fillStyle = '#fff';
+                this.gameCtx.textAlign = 'center';
+                this.gameCtx.fillText(`Incoming Garbage: ${rows}`, w/2, this.gameCanvas.height - 12);
+            }
+            this.gameCtx.restore();
+        }
+        // Outgoing garbage visual: red bar on top
+        if (this.game.visualOutgoingGarbage > 0) {
+            const w = this.gameCanvas.width;
+            const h = 20;
+            this.gameCtx.save();
+            this.gameCtx.globalAlpha = 0.6;
+            this.gameCtx.fillStyle = '#c11';
+            this.gameCtx.fillRect(0, 0, w, h);
+            this.gameCtx.font = 'bold 1.1em Arial';
+            this.gameCtx.fillStyle = '#fff';
+            this.gameCtx.textAlign = 'center';
+            this.gameCtx.fillText(`Garbage Sent: ${this.game.visualOutgoingGarbage}`, w/2, 14);
+            this.gameCtx.restore();
+        }
+        // Cancel notification: fade effect
+        if (this.game.garbageCancelTimer > 0) {
+            const w = this.gameCanvas.width;
+            const h = 24;
+            this.gameCtx.save();
+            this.gameCtx.globalAlpha = this.game.garbageCancelTimer / 24;
+            this.gameCtx.fillStyle = '#fff';
+            this.gameCtx.fillRect(0, this.gameCanvas.height - h - 6, w, h);
+            this.gameCtx.font = 'bold 1.2em Arial';
+            this.gameCtx.fillStyle = '#ff3232';
+            this.gameCtx.textAlign = 'center';
+            this.gameCtx.fillText(`Garbage Canceled!`, w/2, this.gameCanvas.height - 12);
+            this.gameCtx.restore();
+        }
+        // Garbage received notification
+        if (this.game.garbageNotify.received > 0 && this.game.garbageNotify.timer > 0) {
+            const w = this.gameCanvas.width;
+            this.gameCtx.save();
+            this.gameCtx.globalAlpha = Math.max(this.game.garbageNotify.timer / 24, 0.35);
+            this.gameCtx.font = 'bold 1.2em Arial';
+            this.gameCtx.fillStyle = '#ffafaf';
+            this.gameCtx.textAlign = 'center';
+            this.gameCtx.fillText(`Garbage Received: ${this.game.garbageNotify.received}`, w/2, this.gameCanvas.height - 38);
+            this.gameCtx.restore();
+        }
+        // Garbage sent notification
+        if (this.game.garbageNotify.sent > 0 && this.game.garbageNotify.timer > 0) {
+            const w = this.gameCanvas.width;
+            this.gameCtx.save();
+            this.gameCtx.globalAlpha = Math.max(this.game.garbageNotify.timer / 24, 0.35);
+            this.gameCtx.font = 'bold 1.2em Arial';
+            this.gameCtx.fillStyle = '#ffe085';
+            this.gameCtx.textAlign = 'center';
+            this.gameCtx.fillText(`Garbage Sent: ${this.game.garbageNotify.sent}`, w/2, 40);
+            this.gameCtx.restore();
+        }
     }
     drawComboEffect() {
-        // ... unchanged
+        if (this.game.comboEffectTimer > 0) {
+            const w = this.gameCanvas.width;
+            const h = this.gameCanvas.height;
+            this.gameCtx.save();
+            this.gameCtx.globalAlpha = Math.max(this.game.comboEffectTimer / 24, 0.35);
+            this.gameCtx.font = 'bold 2.8em Arial';
+            this.gameCtx.fillStyle = '#ffd700';
+            this.gameCtx.textAlign = 'center';
+            this.gameCtx.fillText(this.game.comboEffectType, w / 2, h / 2);
+            this.gameCtx.restore();
+        }
+        if (this.game.comboDisplayTimer > 0) {
+            const el = document.getElementById('combo-effect');
+            if (el) {
+                el.style.display = 'block';
+                el.innerText = `${this.game.comboEffectType}`;
+                el.style.opacity = Math.max(this.game.comboDisplayTimer / 24, 0.35);
+            }
+        } else {
+            const el = document.getElementById('combo-effect');
+            if (el) el.style.display = 'none';
+        }
     }
 }
-window.Renderer = Renderer;

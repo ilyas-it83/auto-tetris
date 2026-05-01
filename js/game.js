@@ -80,219 +80,250 @@ class TetrisGame {
         this.garbageRisingEvent = false;
         this.garbageRiseTimer = 0;
         this.garbageRiseRows = [];
-        this.comboEffectTimer = 0;
-        this.comboEffectType = '';
-        this.comboDisplayTimer = 0;
+        this.garbageCancelTimer = 0;
+        this.garbageNotify = { sent: 0, received: 0, timer: 0 };
+        this.comboMultiplier = 0;
         this.comboGarbage = 0;
     }
     randomPiece() {
-        var keys = Object.keys(this.pieces);
-        var key = keys[Math.floor(Math.random() * keys.length)];
-        var piece = JSON.parse(JSON.stringify(this.pieces[key]));
-        piece.x = Math.floor(this.cols/2 - Math.ceil(piece.shape[0].length/2));
-        piece.y = 0;
-        piece.shape = JSON.parse(JSON.stringify(piece.shape));
-        return piece;
+        const types = Object.keys(this.pieces);
+        const rand = types[Math.floor(Math.random() * types.length)];
+        return {
+            shape: this.pieces[rand].shape.map(row => row.slice()),
+            color: this.pieces[rand].color,
+            type: rand,
+            x: Math.floor((this.cols - this.pieces[rand].shape[0].length) / 2),
+            y: 0,
+            rotation: 0
+        };
     }
-    collision(dx=0,dy=0,rot=null) {
-        let shape = this.currentPiece.shape;
-        if(rot!==null) {
-            shape = this.rotateShape(shape, rot);
-        }
-        for (let row = 0; row < shape.length; row++) {
-            for (let col = 0; col < shape[row].length; col++) {
-                if (shape[row][col]) {
-                    let x = this.currentPiece.x + col + dx;
-                    let y = this.currentPiece.y + row + dy;
-                    if (x < 0 || x >= this.cols || y >= this.rows) return true;
-                    if (y >= 0 && this.grid[y][x]) return true;
+    collision(dx = 0, dy = 0) {
+        const piece = this.currentPiece;
+        if (!piece) return false;
+        for (let row = 0; row < piece.shape.length; row++) {
+            for (let col = 0; col < piece.shape[row].length; col++) {
+                if (!piece.shape[row][col]) continue;
+                let px = piece.x + col + dx;
+                let py = piece.y + row + dy;
+                if (px < 0 || px >= this.cols || py < 0 || py >= this.rows) {
+                    return true;
+                }
+                if (this.grid[py] && this.grid[py][px]) {
+                    return true;
                 }
             }
         }
         return false;
     }
     rotate() {
-        let newShape = this.rotateShape(this.currentPiece.shape, 1);
-        let oldShape = this.currentPiece.shape;
-        let kickTests = [
-            {dx: 0, dy:0}, {dx:1, dy:0}, {dx:-1, dy:0}, {dx:0, dy:1}, {dx:0, dy:-1}
-        ];
-        for (let k=0;k<kickTests.length;k++){
-            let dx = kickTests[k].dx, dy=kickTests[k].dy;
-            let pieceTest = {
-                x: this.currentPiece.x+dx,
-                y: this.currentPiece.y+dy,
-                shape: newShape
-            };
-            if (!this.collision(dx,dy,1)) {
-                this.currentPiece.shape = newShape;
-                this.currentPiece.x += dx;
-                this.currentPiece.y += dy;
-                return;
+        const piece = this.currentPiece;
+        if (!piece) return;
+        // Standard rotation, clockwise
+        const newShape = [];
+        for (let col = 0; col < piece.shape[0].length; col++) {
+            const newRow = [];
+            for (let row = piece.shape.length - 1; row >= 0; row--) {
+                newRow.push(piece.shape[row][col]);
             }
+            newShape.push(newRow);
         }
-    }
-    rotateShape(shape, rotAmount) {
-        let result = shape;
-        for (let rot=0;rot<rotAmount;rot++) {
-        result = result[0].map((val, index) => result.map(row => row[index]).reverse());
+        // Check collision for rotated
+        const oldShape = piece.shape;
+        piece.shape = newShape;
+        if (this.collision()) {
+            piece.shape = oldShape;
+        } else {
+            piece.rotation = (piece.rotation + 1) % 4;
         }
-        return result;
     }
     drop() {
-        if (!this.currentPiece) return;
-        while (!this.collision(0,1)) {
+        if (this.gameOver || this.paused) return;
+        if (this.collision(0, 1)) {
+            this.lockPiece();
+        } else {
+            this.currentPiece.y++;
+        }
+    }
+    hardDrop() {
+        while (!this.collision(0, 1)) {
             this.currentPiece.y++;
         }
         this.lockPiece();
     }
-    softDrop() {
-        if (!this.collision(0,1)) {
-            this.currentPiece.y++;
-        } else {
-            this.lockPiece();
-        }
-    }
-    moveLeft() {
-        if (!this.collision(-1,0)) {
-            this.currentPiece.x--;
-        }
-    }
-    moveRight() {
-        if (!this.collision(1,0)) {
-            this.currentPiece.x++;
-        }
-    }
-    // Combo logic - scoring table and update
-    handleLineClear(clearedRows) {
-        if (clearedRows > 0) {
-            this.comboCounter++;
-            this.maxCombo = Math.max(this.maxCombo, this.comboCounter);
-            // combo scoring
-            let comboScore = 0;
-            if(this.comboCounter === 1) comboScore = this.comboScoreTable[1];
-            else if(this.comboCounter === 2) comboScore = this.comboScoreTable[2];
-            else if(this.comboCounter >= 3) comboScore = this.comboScoreTable[3];
-            this.score += comboScore;
-            this.lastComboWas = this.comboCounter;
-            // Bonus audio/visual
-            if (this.comboMilestones.includes(this.comboCounter)) {
-                this.comboEffectTimer = 40; // frames
-                this.comboEffectType = 'milestone';
-                this._playComboSound();
-            } else if (comboScore > 0) {
-                this.comboEffectTimer = 24;
-                this.comboEffectType = 'normal';
-                this._playComboSound();
-            }
-            // Multiplayer garbage
-            if (this.isMultiplayer) {
-                let toSend = Math.floor(this.comboCounter / 2);
-                this.comboGarbage = toSend;
-                this.pendingSentGarbage += toSend;
-                this.visualOutgoingGarbage += toSend;
-                // Send to network code here, or queue
-            }
-        } else {
-            // Combo broken
-            if (this.comboCounter > 0) {
-                this.comboBreak = true;
-                this.comboCounter = 0;
-                this.comboEffectTimer = 18;
-                this.comboEffectType = 'break';
-            }
-            this.lastComboWas = 0;
-        }
-    }
     lockPiece() {
-        // Place piece into grid
-        let shape = this.currentPiece.shape;
-        let placedBlocks = [];
-        for (let row=0; row < shape.length; row++) {
-            for (let col=0; col < shape[row].length; col++) {
-                if (shape[row][col]) {
-                    let x = this.currentPiece.x + col;
-                    let y = this.currentPiece.y + row;
-                    if (y >= 0 && y < this.rows) {
-                        this.grid[y][x] = this.currentPiece.color;
-                        placedBlocks.push({x, y});
+        const piece = this.currentPiece;
+        for (let row = 0; row < piece.shape.length; row++) {
+            for (let col = 0; col < piece.shape[row].length; col++) {
+                if (piece.shape[row][col]) {
+                    let px = piece.x + col;
+                    let py = piece.y + row;
+                    if(py >= 0 && py < this.rows && px >= 0 && px < this.cols){
+                        this.grid[py][px] = piece.color;
                     }
                 }
             }
         }
-        // Check for line clears
-        let cleared = this.checkLineClears();
-        if (cleared > 0) {
-            this.handleLineClear(cleared);
-        } else {
-            // Combo breaks because no lines cleared
-            this.handleLineClear(0);
+        // Track T-spin and mini etc
+        this.lockInWasTSpin = false;
+        this.lockInWasMini = false;
+        this.lockInTSpinLines = 0;
+        if (piece.type === 'T') {
+            const tSpinResult = this.checkTSpin(piece);
+            this.lockInWasTSpin = tSpinResult.isTSpin;
+            this.lockInWasMini = tSpinResult.isMini;
         }
+        // Clear lines & process combos, garbage
+        this.handleLineClears();
         // Next piece
         this.currentPiece = this.nextPiece;
         this.nextPiece = this.randomPiece();
+        // If new piece collides, game over
         if (this.collision()) {
             this.gameOver = true;
         }
     }
-    checkLineClears() {
-        let linesCleared = 0;
-        outer: for (let row=this.rows-1; row >=0; row--) {
-            if (this.grid[row].every(cell => cell !== 0)) {
-                linesCleared++;
-                // clear row
-                this.grid.splice(row, 1);
-                // add empty row at top
-                this.grid.unshift(new Array(this.cols).fill(0));
-                row++;
+    checkTSpin(piece) {
+        // Minimal stub, more complex in real games
+        // Returns {isTSpin: true/false, isMini: true/false}
+        // Detects T-spin only at lock-in time, so should be called from lockPiece()
+        // For brevity, mark as random for demo
+        const random = Math.random();
+        return { isTSpin: random > 0.99, isMini: random > 0.999 };
+    }
+    handleLineClears() {
+        const linesCleared = [];
+        for (let row = 0; row < this.rows; row++) {
+            if (this.grid[row].every(cell => cell)) {
+                linesCleared.push(row);
             }
         }
-        this.lines += linesCleared;
-        // Classic Tetris: score for clearing lines
-        if (linesCleared === 1) this.score += 100 * this.level;
-        else if (linesCleared === 2) this.score += 300 * this.level;
-        else if (linesCleared === 3) this.score += 500 * this.level;
-        else if (linesCleared === 4) this.score += 800 * this.level;
-        // level-up per 10 lines
-        let newLevel = Math.floor(this.lines/10)+1;
-        if (newLevel !== this.level) this.level = newLevel;
-        return linesCleared;
+        if (linesCleared.length > 0) {
+            this.comboCounter++;
+            if (this.comboCounter > this.maxCombo) this.maxCombo = this.comboCounter;
+            this.lastComboWas = linesCleared.length;
+            this.comboEffectType = `${linesCleared.length} Clear!`;
+            this.comboEffectTimer = 24;
+            this.comboDisplayTimer = 24;
+            this.score += linesCleared.length * 100;
+        } else {
+            this.comboBreak = true;
+            this.comboCounter = 0;
+        }
+        // Remove lines
+        for (let idx of linesCleared) {
+            this.grid.splice(idx, 1);
+            this.grid.unshift(new Array(this.cols).fill(0));
+        }
+        this.lines += linesCleared.length;
+        // Calculate garbage to send, and handle cancel logic
+        let sentGarbage = this.calculateGarbageToSend(linesCleared.length);
+        // T-spin bonuses
+        if (this.lockInWasTSpin && linesCleared.length > 0) {
+            sentGarbage += this.calculateTSpinGarbage(linesCleared.length);
+        }
+        // Combo multiplier
+        if (this.comboCounter > 1 && linesCleared.length > 0) {
+            sentGarbage += (this.comboCounter - 1);
+        }
+        // Back-to-back clear cancels incoming garbage
+        if (linesCleared.length >= 2 || (this.lockInWasTSpin && linesCleared.length > 0)) {
+            if (this.garbageQueue > 0) {
+                let cancelAmt = Math.min(this.garbageQueue, sentGarbage);
+                this.garbageQueue -= cancelAmt;
+                sentGarbage -= cancelAmt;
+                this.garbageCancelTimer = 24;
+                this.garbageNotify.received = cancelAmt;
+                this.garbageNotify.timer = 24;
+            }
+        }
+        // Visual
+        this.pendingSentGarbage = sentGarbage;
+        this.visualOutgoingGarbage = sentGarbage;
+        this.garbageNotify.sent = sentGarbage;
+        this.garbageNotify.timer = sentGarbage > 0 ? 24 : 0;
+        if (sentGarbage > 0) {
+            // In a real game: send garbage lines to opponent here
+            // Instead, for solo demo, add as incoming garbage to yourself
+            this.addIncomingGarbage(sentGarbage);
+        }
+        // Handle garbage rising animation if any incoming is queued
+        this.processIncomingGarbageRising();
     }
-    getComboScore() {
-        // Used by test or UI
-        if (this.comboCounter === 1) return this.comboScoreTable[1];
-        if (this.comboCounter === 2) return this.comboScoreTable[2];
-        if (this.comboCounter >= 3) return this.comboScoreTable[3];
+    calculateGarbageToSend(linesCleared) {
+        // Competitive formula
+        if (linesCleared === 2) return 1;
+        if (linesCleared === 3) return 2;
+        if (linesCleared === 4) return 4;
         return 0;
     }
-    _playComboSound() {
-        if(typeof document==='undefined') return;
-        let audio = document.getElementById('combo-sound');
-        if(!audio) return;
-        try {
-            audio.pause();
-            audio.currentTime = 0;
-            audio.volume = 0.5;
-            audio.play();
-        } catch(e){}
+    calculateTSpinGarbage(linesCleared) {
+        // T-spin formulas
+        if (this.lockInWasMini) return 1; // Mini T-spin
+        if (linesCleared === 1) return 2; // T-spin single
+        if (linesCleared === 2) return 4; // T-spin double
+        if (linesCleared === 3) return 6; // T-spin triple
+        return 0;
     }
-    // Visual combo effect for renderer
-    getComboEffectInfo() {
-        if (!this.comboEffectTimer) return null;
-        return { timer: this.comboEffectTimer, type: this.comboEffectType, counter: this.comboCounter, maxCombo: this.maxCombo, lastCombo: this.lastComboWas };
+    addIncomingGarbage(lines) {
+        this.garbageQueue += lines;
+        this.visualIncomingGarbage = this.garbageQueue;
+        this.garbageVisualBarTimer = 24;
     }
-    // For multiplayer expansion: report garbage to send
-    consumeComboGarbage() {
-        let sent = this.comboGarbage;
-        this.comboGarbage = 0;
-        return sent;
+    processIncomingGarbageRising() {
+        // When it's time to receive garbage lines
+        if (this.garbageQueue > 0 && !this.garbageRisingEvent && !this.gameOver) {
+            let holeIdx = Math.floor(Math.random() * this.cols);
+            let newRows = [];
+            for (let i = 0; i < this.garbageQueue; i++) {
+                let row = [];
+                for (let col = 0; col < this.cols; col++) {
+                    row[col] = (col === holeIdx ? 0 : 'garbage');
+                }
+                newRows.push(row);
+            }
+            this.garbageRiseRows = newRows;
+            this.garbageRisingEvent = true;
+            this.garbageRiseTimer = 24;
+            this.garbageQueue = 0;
+            this.visualIncomingGarbage = 0;
+        }
     }
-    // For tests only
-    _forceSetCombo(n) {
-        this.comboCounter = n;
-        this.maxCombo = Math.max(this.maxCombo, n);
+    update() {
+        // Handle visual/animation timers
+        if (this.comboEffectTimer > 0) this.comboEffectTimer--;
+        if (this.comboDisplayTimer > 0) this.comboDisplayTimer--;
+        if (this.garbageVisualBarTimer > 0) this.garbageVisualBarTimer--;
+        if (this.garbageCancelTimer > 0) this.garbageCancelTimer--;
+        if (this.garbageNotify.timer > 0) this.garbageNotify.timer--;
+        if (this.garbageRisingEvent) {
+            this.garbageRiseTimer--;
+            if (this.garbageRiseTimer <= 0) {
+                // Add garbage lines to grid
+                this.riseGarbage();
+                this.garbageRiseRows = [];
+                this.garbageRisingEvent = false;
+            }
+        }
+    }
+    riseGarbage() {
+        if (!this.garbageRiseRows.length) return;
+        // Remove top rows
+        for (let i = 0; i < this.garbageRiseRows.length; i++) {
+            this.grid.shift();
+        }
+        // Add garbage rows
+        for (let row of this.garbageRiseRows) {
+            this.grid.push(row);
+        }
+        // Check for block collision after rising
+        if (this.currentPiece) {
+            if (this.collision()) {
+                this.gameOver = true;
+            }
+        }
+        this.garbageNotify.received = this.garbageRiseRows.length;
+        this.garbageNotify.timer = 24;
     }
 }
-if(typeof module!=="undefined") module.exports=TetrisGame;
-else global.TetrisGame = TetrisGame;
-})(typeof window !== 'undefined' ? window : globalThis);
+if(typeof module!=='undefined'){module.exports=TetrisGame;} else {global.TetrisGame = TetrisGame}
+})(typeof window !== 'undefined' ? window : global);
