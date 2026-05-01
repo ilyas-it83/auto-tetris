@@ -2,43 +2,135 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <meta name="description" content="Auto-playing Tetris with AI — watch the AI master Tetris in real time.">
+    <meta property="og:title" content="Auto-Playing Tetris">
+    <meta property="og:description" content="AI-powered Tetris auto-player with multiple difficulty levels and battle mode.">
     <title>Auto-Playing Tetris</title>
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
     <div class="container">
-        <h1>Auto-Playing Tetris</h1>
-        <div class="game-wrapper">
-            <div class="info-panel">
-                <div class="score-box">
-                    <h3>Score</h3>
-                    <div id="score">0</div>
+        <h1>🎮 Auto-Playing Tetris</h1>
+
+        <div class="top-bar">
+            <button class="theme-btn" id="theme-btn">🌙 Dark Mode</button>
+            <button class="battle-btn" id="battle-btn">⚔️ AI vs AI</button>
+        </div>
+
+        <!-- Single player layout -->
+        <div id="single-mode">
+            <div class="game-wrapper">
+                <div class="info-panel">
+                    <div class="score-box">
+                        <h3>Score</h3>
+                        <div id="score">0</div>
+                        <div id="high-score">Best: 0</div>
+                    </div>
+
+                    <div class="difficulty-box">
+                        <h3>AI Difficulty</h3>
+                        <select id="difficulty-select">
+                            <option value="beginner">🟢 Beginner</option>
+                            <option value="intermediate" selected>🟡 Intermediate</option>
+                            <option value="expert">🔴 Expert</option>
+                        </select>
+                    </div>
+
+                    <div class="next-box">
+                        <h3>Next Pieces</h3>
+                        <div class="next-pieces">
+                            <canvas class="next-piece-canvas" id="next-canvas-0" width="100" height="60"></canvas>
+                            <canvas class="next-piece-canvas" id="next-canvas-1" width="100" height="50"></canvas>
+                            <canvas class="next-piece-canvas" id="next-canvas-2" width="100" height="50"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="stats-box">
+                        <h3>Stats</h3>
+                        <div id="lines">Lines: 0</div>
+                        <div id="level">Level: 1</div>
+                        <div id="ppm">PPM: —</div>
+                        <div id="efficiency">Tetris%: —</div>
+                        <div id="pieces">Pieces: 0</div>
+                    </div>
+
+                    <div class="controls">
+                        <button id="start-btn">▶ Start AI</button>
+                        <button id="pause-btn">⏸ Pause</button>
+                        <button id="reset-btn">↺ Reset</button>
+                    </div>
+
+                    <div class="leaderboard-box" id="leaderboard-box">
+                        <h3>🏆 Top 10</h3>
+                        <ol id="leaderboard-list"></ol>
+                    </div>
                 </div>
-                <div class="next-box">
-                    <h3>Next Piece</h3>
-                    <canvas id="next-canvas" width="120" height="120"></canvas>
-                </div>
-                <div class="stats-box">
-                    <h3>Stats</h3>
-                    <div id="lines">Lines: 0</div>
-                    <div id="level">Level: 1</div>
-                </div>
-                <div class="controls">
-                    <button id="start-btn">Start AI</button>
-                    <button id="pause-btn">Pause</button>
-                    <button id="reset-btn">Reset</button>
+
+                <div>
+                    <div class="game-container" id="game-wrapper-inner">
+                        <canvas id="game-canvas" width="300" height="600"></canvas>
+                        <div class="lock-bar-container"><div class="lock-bar" id="lock-bar"></div></div>
+                        <div class="game-over-overlay hidden" id="game-over-overlay">
+                            Game Over!
+                        </div>
+                    </div>
+
+                    <!-- Touch controls (shown on mobile) -->
+                    <div class="touch-controls" id="touch-controls">
+                        <button id="touch-left">◀</button>
+                        <button id="touch-rotate">↻</button>
+                        <button id="touch-right">▶</button>
+                        <button id="touch-soft">▼</button>
+                        <button id="touch-hard">⬇</button>
+                    </div>
                 </div>
             </div>
-            <div class="game-container">
-                <canvas id="game-canvas" width="300" height="600"></canvas>
+        </div>
+
+        <!-- AI vs AI battle layout -->
+        <div id="battle-mode" style="display:none">
+            <div class="battle-stats" id="battle-stats">
+                <div class="stat">AI 1 Score<span id="b-score-1">0</span></div>
+                <div class="stat">AI 1 Lines<span id="b-lines-1">0</span></div>
+                <div class="stat" style="font-size:1.1em">VS</div>
+                <div class="stat">AI 2 Score<span id="b-score-2">0</span></div>
+                <div class="stat">AI 2 Lines<span id="b-lines-2">0</span></div>
+            </div>
+            <div class="battle-wrapper">
+                <div class="board-panel">
+                    <h3>AI 1 — <select id="b-diff-1">
+                        <option value="beginner">Beginner</option>
+                        <option value="intermediate" selected>Intermediate</option>
+                        <option value="expert">Expert</option>
+                    </select></h3>
+                    <div class="game-container">
+                        <canvas class="battle-canvas" id="battle-canvas-1" width="240" height="480"></canvas>
+                    </div>
+                </div>
+                <div class="board-panel">
+                    <h3>AI 2 — <select id="b-diff-2">
+                        <option value="beginner">Beginner</option>
+                        <option value="intermediate">Intermediate</option>
+                        <option value="expert" selected>Expert</option>
+                    </select></h3>
+                    <div class="game-container">
+                        <canvas class="battle-canvas" id="battle-canvas-2" width="240" height="480"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="controls" style="justify-content:center;flex-direction:row;margin-top:12px">
+                <button id="battle-start-btn">▶ Start Battle</button>
+                <button id="battle-reset-btn">↺ Reset</button>
+                <button id="battle-back-btn">← Back</button>
             </div>
         </div>
     </div>
-    
+
     <script src="js/game.js"></script>
     <script src="js/ai-player.js"></script>
     <script src="js/renderer.js"></script>
     <script src="js/main.js"></script>
 </body>
 </html>
+
