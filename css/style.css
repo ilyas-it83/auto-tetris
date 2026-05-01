@@ -142,7 +142,31 @@ button:disabled {
     min-width: 260px;
     max-width: 320px;
 }
-/* --- Additional for garbage bars --- */
-#game-canvas {
-    box-shadow: 0 0 0 3px rgba(255,0,0,0.05), 0 0 0 7px rgba(255,0,0,0);
+table {
+    border-collapse: collapse;
+    width: 100%;
+    margin-top: 12px;
+    background: rgba(10,10,10,0.12);
+}
+th, td {
+    padding: 4px 9px;
+    border-bottom: 1px solid #645b82;
+    text-align: left;
+}
+th {
+    color: #ffd700;
+}
+tr:nth-child(odd) { background: rgba(255,255,255,0.03); }
+#profile-rating {
+    font-size: 1.15em;
+    font-weight: bold;
+    color: #ffd700;
+}
+#rating-history-graph {
+    width: 99%;
+    max-width: 240px;
+    margin-top: 10px;
+    display: block;
+    background: #18142d;
+    border-radius: 4px;
 }

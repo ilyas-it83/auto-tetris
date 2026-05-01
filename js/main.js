@@ -28,6 +28,92 @@ function setupPlayer() {
     leaderboard.setPlayers(allPlayers);
 }
 
+function setupProfilePanel() {
+    let profile = document.getElementById('profile-panel');
+    if (!profile) {
+        profile = document.createElement('div');
+        profile.id = 'profile-panel';
+        profile.className = 'profile-panel';
+        document.body.appendChild(profile);
+    }
+    updateProfileUI();
+}
+
+function updateProfileUI() {
+    const panel = document.getElementById('profile-panel');
+    if (!panel) return;
+    let history = '';
+    if (player.ratingHistory.length > 1) {
+        history = '<canvas id="rating-history-graph" width="240" height="70"></canvas>';
+    }
+    panel.innerHTML = `
+        <div><b>Name:</b> <span id="profile-name">${player.name}</span></div>
+        <div><b>Rating:</b> <span id="profile-rating">${player.rating}</span> ${player.isProvisional ? '<span style="font-size:0.85em;color:#ff0">(Provisional)</span>' : ''}</div>
+        <div><b>Games Played:</b> <span id="profile-played">${player.gamesPlayed}</span></div>
+        ${history}
+    `;
+    if (history) drawRatingHistoryGraph();
+}
+
+function drawRatingHistoryGraph() {
+    const canvas = document.getElementById('rating-history-graph');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const hist = player.ratingHistory;
+    if (hist.length < 2) return;
+    const w = canvas.width, h = canvas.height;
+    const minR = Math.min(...hist.map(h => h.rating));
+    const maxR = Math.max(...hist.map(h => h.rating));
+    const padding = 12;
+    ctx.strokeStyle = '#ffd700';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i < hist.length; i++) {
+        let x = padding + i * (w - 2*padding) / (hist.length-1);
+        let y;
+        if (maxR === minR) y = h/2;
+        else y = h - padding - (hist[i].rating - minR) * (h - 2*padding) / (maxR - minR);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    // Draw points
+    ctx.fillStyle = '#ffd700';
+    for (let i = 0; i < hist.length; i++) {
+        let x = padding + i * (w - 2*padding) / (hist.length-1);
+        let y;
+        if (maxR === minR) y = h/2;
+        else y = h - padding - (hist[i].rating - minR) * (h - 2*padding) / (maxR - minR);
+        ctx.beginPath();
+        ctx.arc(x, y, 3, 0, Math.PI*2);
+        ctx.fill();
+    }
+    // Y-axis labels
+    ctx.font = '11px Arial';
+    ctx.fillStyle = '#fff';
+    ctx.fillText(maxR, 2, 13);
+    ctx.fillText(minR, 2, h - 3);
+}
+
+function updateLeaderboardUI() {
+    let lb = document.getElementById('leaderboard-panel');
+    if (!lb) {
+        lb = document.createElement('div');
+        lb.id = 'leaderboard-panel';
+        lb.className = 'profile-panel';
+        document.body.appendChild(lb);
+    }
+    let rows = leaderboard.top(10).map((p, i) => `<tr><td>${i+1}</td><td>${p.name}</td><td>${p.rating}</td></tr>`).join('');
+    lb.innerHTML = `
+    <h3 style="margin-bottom:10px">Leaderboard (ELO)</h3>
+    <table style="width:100%;font-size:1em;color:#fff;text-shadow:1px 1px 2px #222">
+    <tr><th>#</th><th>Name</th><th>Rating</th></tr>
+    ${rows}
+    </table>
+    `;
+}
+
 function init() {
     const gameCanvas = document.getElementById('game-canvas');
     const nextCanvas = document.getElementById('next-canvas');
@@ -95,50 +181,70 @@ function startGame() {
     game.paused = false;
     gameLoop = setInterval(() => {
         if (!game.paused && !game.gameOver) {
-            game.tick();
+            game.update();
             renderer.render();
             renderer.updateStats();
-            // Combo milestone sound/effect
-            if (game.comboMilestone) {
-                playComboSound();
-                game.comboMilestone = false;
-            }
-            if (game.comboEffectTimer > 0) {
-                game.comboEffectTimer--;
-            } else {
-                game.comboEffectType = '';
-            }
         }
-    }, 40);
+    }, Math.max(60, 500 - game.level * 30));
     aiLoop = setInterval(() => {
-        if (!game.paused && !game.gameOver) {
-            if (ai.enabled) {
-                const move = ai.findBestMove();
-                if (move) {
-                    ai.executeMove(move);
-                }
+        if (ai.enabled && !game.paused && !game.gameOver) {
+            let move = ai.findBestMove();
+            if (move) {
+                ai.makeMove(move);
             }
         }
-    }, 12);
+    }, 25);
 }
 
 function stopGame() {
+    ai.disable();
     if (gameLoop) clearInterval(gameLoop);
     if (aiLoop) clearInterval(aiLoop);
     gameLoop = null;
     aiLoop = null;
-    ai.disable();
 }
 
-function playComboSound() {
-    const snd = document.getElementById('combo-sound');
-    if (snd) {
-        snd.pause();
-        snd.currentTime = 0;
-        snd.play();
-    }
+function startMatch(p1, p2) {
+    // For this demo, simulate a game and update ELO for both
+    // In real, launch 2 Tetris boards and pit them
+    let result = simulateMatch(p1, p2);
+    let r1 = Elo.newRating(p1, p2, result[0]);
+    let r2 = Elo.newRating(p2, p1, result[1]);
+    p1.updateRating(r1);
+    p2.updateRating(r2);
+    updateProfileUI();
+    updateLeaderboardUI();
+}
+// Simulate match result: return [score1, score2], 1=win 0=lose 0.5=draw
+function simulateMatch(p1, p2) {
+    // For pure demo, winner is random but ELO-biased
+    const delta = p1.rating - p2.rating;
+    let exp1 = Elo.expected(p1.rating, p2.rating);
+    let winProb1 = exp1;
+    let rand = Math.random();
+    if (rand < winProb1 - 0.01) return [1,0];
+    if (rand > winProb1 + 0.01) return [0,1];
+    return [0.5,0.5]; // draw
 }
 
+// Add join/leave matchmaking demo buttons
 document.addEventListener('DOMContentLoaded', () => {
     init();
+    // Demo: allow local player to join matchmaking queue
+    let joinBtn = document.createElement('button');
+    joinBtn.textContent = 'Enter Matchmaking';
+    joinBtn.style = 'margin:12px 4px 0 4px;';
+    joinBtn.id = 'join-matchmaking-btn';
+    document.body.appendChild(joinBtn);
+    joinBtn.onclick = () => {
+        if (queue.waitingPlayers.includes(player)) {
+            queue.leave(player);
+            joinBtn.textContent = 'Enter Matchmaking';
+        } else {
+            queue.join(player);
+            joinBtn.textContent = 'Leave Matchmaking';
+        }
+    };
+    // Show leaderboard always
+    updateLeaderboardUI();
 });

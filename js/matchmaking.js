@@ -1,99 +1,108 @@
-// matchmaking.js
-// ELO skill-based matchmaking and player rating system
-// Vanilla JS, self-contained
+// matchmaking.js (new file)
 
 class Player {
     constructor(id, name) {
         this.id = id;
         this.name = name;
-        this.rating = 1500; // starting elo
+        this.rating = 1500;
+        this.provisionalGames = 0;
+        this.ratingHistory = [{ game: 0, rating: 1500 }];
         this.gamesPlayed = 0;
-        this.ratingHistory = [1500];
-        this.provisional = true;
+    }
+    get isProvisional() {
+        return this.provisionalGames < 10;
     }
 
-    getKFactor() {
-        return this.gamesPlayed < 10 ? 32 : 16;
-    }
-
-    updateRating(opponentELO, result) {
-        // result: 1=win, 0=loss, 0.5=draw
-        let expected = 1 / (1 + Math.pow(10, (opponentELO - this.rating) / 400));
-        let k = this.getKFactor();
-        let newRating = this.rating + k * (result - expected);
+    updateRating(newRating) {
         this.rating = Math.round(newRating);
         this.gamesPlayed++;
-        this.ratingHistory.push(this.rating);
-        this.provisional = this.gamesPlayed < 10;
+        this.provisionalGames = Math.min(10, this.provisionalGames + 1);
+        this.ratingHistory.push({ game: this.gamesPlayed, rating: this.rating });
     }
+}
 
-    getRatingHistory() {
-        return this.ratingHistory;
+class Elo {
+    // Static helper class
+    static getK(player) {
+        return player.isProvisional ? 32 : 16;
+    }
+    static expected(playerRating, opponentRating) {
+        return 1 / (1 + Math.pow(10, (opponentRating - playerRating) / 400));
+    }
+    static newRating(player, opponent, score) {
+        // score: 1 = win, 0.5 = draw, 0 = loss
+        const K = Elo.getK(player);
+        const exp = Elo.expected(player.rating, opponent.rating);
+        return player.rating + K * (score - exp);
     }
 }
 
 class MatchmakingQueue {
     constructor() {
-        this.queue = [];
-        this.matches = [];
-        this.maxWait = 60 * 1000; // 60 sec
+        this.waitingPlayers = [];
+        this.waitTimes = new Map();
+        this.matchPairs = [];
     }
 
+    // Add a player to the matchmaking queue
     join(player) {
-        let entry = {
-            player,
-            time: Date.now(),
-            minELO: player.rating - 200,
-            maxELO: player.rating + 200,
-            expanded: false
-        };
-        this.queue.push(entry);
+        if (!this.waitingPlayers.includes(player)) {
+            this.waitingPlayers.push(player);
+            this.waitTimes.set(player.id, Date.now());
+        }
     }
 
+    leave(player) {
+        this.waitingPlayers = this.waitingPlayers.filter(p => p.id !== player.id);
+        this.waitTimes.delete(player.id);
+    }
+
+    // Called each second to check for matches
     tick() {
-        // Try to match players in queue each tick
-        this.queue.sort((a, b) => a.time - b.time); // oldest first
-        let matched = new Set();
-        for (let i = 0; i < this.queue.length; i++) {
-            let pA = this.queue[i];
-            if (matched.has(i)) continue;
-            for (let j = i + 1; j < this.queue.length; j++) {
-                let pB = this.queue[j];
-                if (matched.has(j)) continue;
-                if (
-                    pA.player.id !== pB.player.id &&
-                    pA.player.rating >= pB.minELO && pA.player.rating <= pB.maxELO &&
-                    pB.player.rating >= pA.minELO && pB.player.rating <= pA.maxELO
-                ) {
-                    // Matched
-                    this.matches.push([pA.player, pB.player]);
-                    matched.add(i); matched.add(j);
-                    break;
+        if (this.waitingPlayers.length < 2) return;
+        // Sort by ELO for efficient range checks
+        this.waitingPlayers.sort((a, b) => b.rating - a.rating);
+
+        let used = new Set();
+        for (let i = 0; i < this.waitingPlayers.length; i++) {
+            if (used.has(i)) continue;
+            const p1 = this.waitingPlayers[i];
+            const p1Time = this.waitTimes.get(p1.id) || Date.now();
+            let bestIdx = -1;
+            let minDist = Infinity;
+            let range = 200 + Math.floor((Date.now() - p1Time) / 6000) * 50;
+            range = Math.min(range, 1000); // Don't expand too much
+            for (let j = i + 1; j < this.waitingPlayers.length; j++) {
+                if (used.has(j)) continue;
+                const p2 = this.waitingPlayers[j];
+                const dist = Math.abs(p1.rating - p2.rating);
+                if (dist <= range && dist < minDist) {
+                    minDist = dist;
+                    bestIdx = j;
                 }
             }
-        }
-        // Remove matched from queue
-        this.queue = this.queue.filter((_, idx) => !matched.has(idx));
-        // Expand range if wait time exceeded
-        let now = Date.now();
-        this.queue.forEach(entry => {
-            if (!entry.expanded && now - entry.time > this.maxWait) {
-                entry.minELO -= 200;
-                entry.maxELO += 200;
-                entry.expanded = true;
+            if (bestIdx !== -1) {
+                // Pair them up
+                used.add(i);
+                used.add(bestIdx);
+                this.matchPairs.push([p1, this.waitingPlayers[bestIdx]]);
             }
+        }
+        this.waitingPlayers = this.waitingPlayers.filter((p, idx) => !used.has(idx));
+        // Remove anyone waiting too long
+        const now = Date.now();
+        this.waitingPlayers = this.waitingPlayers.filter(p => {
+            let joinedAt = this.waitTimes.get(p.id) || now;
+            if ((now - joinedAt) > 60000) { // > 60s
+                this.waitTimes.delete(p.id);
+                return false;
+            }
+            return true;
         });
     }
 
     popMatch() {
-        if (this.matches.length) {
-            return this.matches.shift();
-        }
-        return null;
-    }
-
-    getQueueSize() {
-        return this.queue.length;
+        return this.matchPairs.shift();
     }
 }
 
@@ -101,53 +110,10 @@ class Leaderboard {
     constructor() {
         this.players = [];
     }
-
-    setPlayers(playerList) {
-        this.players = playerList.slice();
+    setPlayers(players) {
+        this.players = players;
     }
-
-    getTop(n=10) {
+    top(n = 10) {
         return this.players.slice().sort((a, b) => b.rating - a.rating).slice(0, n);
     }
 }
-
-// Graph: Tiny vanilla JS rating graph
-function drawRatingGraph(canvas, history) {
-    const ctx = canvas.getContext('2d');
-    canvas.width = 220;
-    canvas.height = 100;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.strokeStyle = '#00ffa0';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    if (!history.length) return;
-    const min = Math.min(...history);
-    const max = Math.max(...history);
-    for (let i = 0; i < history.length; i++) {
-        let x = (i / (history.length - 1)) * (canvas.width - 10) + 5;
-        let y = canvas.height - 10 - ((history[i] - min) / (max - min || 1)) * (canvas.height - 20);
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-    // Axes
-    ctx.strokeStyle = '#888';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(5, canvas.height - 10);
-    ctx.lineTo(canvas.width - 5, canvas.height - 10);
-    ctx.moveTo(5, 10);
-    ctx.lineTo(5, canvas.height - 10);
-    ctx.stroke();
-    ctx.fillStyle = '#fff';
-    ctx.font = '11px Arial';
-    ctx.fillText('ELO', 8, 17);
-    ctx.fillText(max, canvas.width - 48, 17);
-    ctx.fillText(min, canvas.width - 48, canvas.height - 12);
-}
-
-// Export for use in main.js
-window.Player = Player;
-window.MatchmakingQueue = MatchmakingQueue;
-window.Leaderboard = Leaderboard;
-window.drawRatingGraph = drawRatingGraph;
