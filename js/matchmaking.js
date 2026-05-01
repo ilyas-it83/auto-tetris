@@ -1,131 +1,145 @@
 // matchmaking.js
-(function(root, factory) {
+(function (root, factory) {
+    // UMD for browser, AMD, Node.js
     if (typeof define === 'function' && define.amd) {
         define([], factory);
     } else if (typeof module === 'object' && module.exports) {
         module.exports = factory();
     } else {
-        root.Matchmaking = root.Matchmaking || {};
-        Object.assign(root.Matchmaking, factory());
+        root.Matchmaking = factory();
     }
-}(typeof self !== 'undefined' ? self : (typeof global !== 'undefined' ? global : this), function() {
-    // --- ELO Calculation Functions --- //
-    const INITIAL_RATING = 1500;
-    const PROVISIONAL_GAMES = 10;
-    const K_NEW = 32;
-    const K_ESTABLISHED = 16;
+}(typeof self !== 'undefined' ? self : (typeof global !== 'undefined' ? global : this), function () {
 
-    function expectedScore(playerELO, opponentELO) {
+    // --- ELO RATING SYSTEM ---
+    var K_FACTOR_PROVISIONAL = 32;
+    var K_FACTOR_ESTABLISHED = 16;
+    var PROVISIONAL_GAMES = 10;
+    var START_ELO = 1500;
+    
+    /**
+     * Calculate expected score for player given their ELO and opponent's ELO
+     * @param {number} playerELO
+     * @param {number} opponentELO
+     * @returns {number}
+     */
+    function calculateExpected(playerELO, opponentELO) {
+        // Probability player wins
         return 1 / (1 + Math.pow(10, (opponentELO - playerELO) / 400));
     }
-
-    function kFactor(player) {
-        return player.gamesPlayed < PROVISIONAL_GAMES ? K_NEW : K_ESTABLISHED;
+    /**
+     * Calculate new ELO after a game
+     * @param {number} oldELO
+     * @param {number} opponentELO
+     * @param {number} result (1 = win, 0 = loss, 0.5 = draw)
+     * @param {boolean} provisional
+     * @param {number} gamesPlayed
+     * @returns {number} new ELO
+     */
+    function calculateNewELO(oldELO, opponentELO, result, provisional, gamesPlayed) {
+        var k = (provisional || gamesPlayed < PROVISIONAL_GAMES) ? K_FACTOR_PROVISIONAL : K_FACTOR_ESTABLISHED;
+        var expected = calculateExpected(oldELO, opponentELO);
+        return Math.round(oldELO + k * (result - expected));
     }
 
-    function updateElo(player, opponent, result) {
-        // result: 1 = win, 0.5 = draw, 0 = loss
-        let expected = expectedScore(player.rating, opponent.rating);
-        let K = kFactor(player);
-        let newRating = player.rating + K * (result - expected);
-        newRating = Math.round(newRating);
-        // Record rating history
-        if (!player.ratingHistory) player.ratingHistory = [];
-        player.ratingHistory.push({ rating: newRating });
-        player.rating = newRating;
-        player.gamesPlayed++;
-        // Provisional status
-        player.isProvisional = player.gamesPlayed < PROVISIONAL_GAMES;
-        return newRating;
-    }
-
-    // --- Player Matching Queue (in-memory, local) --- //
+    // --- PLAYER QUEUE ---
+    /**
+     * MatchmakingQueue holds waiting players and matches on ELO proximity
+     */
     function MatchmakingQueue() {
-        this.waiting = [];
+        this.waitingPlayers = [];
+        this.matchCallbacks = [];
+        this.baseRange = 200;
+        this.maxWait = 60000; // 60s
+        this.expansionStep = 100;
+        this.maxExpansion = 800; // ±800 max (after 1 min)
     }
-
-    // playerObj must have .id and .rating
-    MatchmakingQueue.prototype.joinQueue = function(player, onMatch, maxWaitSec) {
-        let self = this;
-        let searchRange = 200;
-        let interval = 2000;
-        let waitedSec = 0;
-        let found = false;
-        let ticket = {
-            player: player,
-            onMatch: onMatch,
-            timer: null,
-            minRating: player.rating - searchRange,
-            maxRating: player.rating + searchRange
-        };
-        function tryMatch() {
-            waitedSec += interval / 1000;
-            // Increase range every 6s
-            if (waitedSec % 6 === 0) {
-                searchRange += 150;
-                ticket.minRating = player.rating - searchRange;
-                ticket.maxRating = player.rating + searchRange;
-            }
-            // Look for compatible opponent
-            for (let i = 0; i < self.waiting.length; ++i) {
-                let opp = self.waiting[i];
-                if (
-                    opp.player.id !== player.id &&
-                    opp.player.rating >= ticket.minRating &&
-                    opp.player.rating <= ticket.maxRating &&
-                    player.rating >= opp.minRating &&
-                    player.rating <= opp.maxRating
-                ) {
-                    // Remove opponent from queue
-                    self.waiting.splice(i, 1);
-                    found = true;
-                    clearTimeout(ticket.timer);
-                    // Mutual callback
-                    opp.onMatch(opp.player, player);
-                    ticket.onMatch(player, opp.player);
+    /**
+     * Enqueue player, callback is called when matched
+     * @param {object} player - must have .rating
+     * @param {function} callback
+     */
+    MatchmakingQueue.prototype.enqueue = function(player, callback) {
+        var now = Date.now ? Date.now() : (new Date()).getTime();
+        this.waitingPlayers.push({player: player, time: now, range: this.baseRange});
+        this.matchCallbacks.push(callback);
+        this.tryMatch();
+    };
+    /**
+     * Try to match players in queue: closest ELOs within range get paired
+     */
+    MatchmakingQueue.prototype.tryMatch = function() {
+        if (this.waitingPlayers.length < 2) return;
+        // Find closest pairs within range
+        for (var i = 0; i < this.waitingPlayers.length; i++) {
+            var pA = this.waitingPlayers[i];
+            for (var j = i + 1; j < this.waitingPlayers.length; j++) {
+                var pB = this.waitingPlayers[j];
+                var diff = Math.abs(pA.player.rating - pB.player.rating);
+                var maxRange = Math.max(pA.range, pB.range);
+                if (diff <= maxRange) {
+                    // Matched
+                    var cbA = this.matchCallbacks[i];
+                    var cbB = this.matchCallbacks[j];
+                    var playerA = pA.player;
+                    var playerB = pB.player;
+                    // Remove both entries: highest index first
+                    this.waitingPlayers.splice(j, 1);
+                    this.waitingPlayers.splice(i, 1);
+                    this.matchCallbacks.splice(j, 1);
+                    this.matchCallbacks.splice(i, 1);
+                    // Notify both
+                    if (typeof cbA === 'function') cbA(playerA, playerB);
+                    if (typeof cbB === 'function') cbB(playerB, playerA);
+                    // Only match one pair at a time
                     return;
                 }
             }
-            // Not found, keep waiting
-            if (!found && waitedSec < maxWaitSec) {
-                ticket.timer = setTimeout(tryMatch, interval);
-            } else if (!found) {
-                // Timeout, remove from queue
-                let idx = self.waiting.indexOf(ticket);
-                if (idx >= 0) self.waiting.splice(idx, 1);
-                if (ticket.onMatch) ticket.onMatch(player, null); // null = no match found
-            }
-        }
-        // Add to queue
-        this.waiting.push(ticket);
-        ticket.timer = setTimeout(tryMatch, interval);
-    };
-
-    MatchmakingQueue.prototype.leaveQueue = function(player) {
-        for (let i = 0; i < this.waiting.length; ++i) {
-            if (this.waiting[i].player.id === player.id) {
-                clearTimeout(this.waiting[i].timer);
-                this.waiting.splice(i, 1);
-                break;
-            }
         }
     };
-
-    // For testability: clear all tickets
-    MatchmakingQueue.prototype.clear = function() {
-        this.waiting.forEach(function(t) {
-            clearTimeout(t.timer);
-        });
-        this.waiting = [];
+    /**
+     * Expands ELO search range for waiting players over time
+     * Should be called periodically (e.g. setInterval)
+     */
+    MatchmakingQueue.prototype.tick = function() {
+        var now = Date.now ? Date.now() : (new Date()).getTime();
+        var totalExpansions = Math.floor((this.maxExpansion - this.baseRange) / this.expansionStep);
+        for (var i = 0; i < this.waitingPlayers.length; i++) {
+            var wp = this.waitingPlayers[i];
+            var waited = now - wp.time;
+            var expansions = Math.floor(waited / (this.maxWait / totalExpansions));
+            var range = this.baseRange + expansions * this.expansionStep;
+            if (range > this.maxExpansion) range = this.maxExpansion;
+            this.waitingPlayers[i].range = range;
+        }
+        this.tryMatch();
     };
 
-    // --- Expose API --- //
+    // --- Periodic tick (browser only) ---
+    if (typeof window !== 'undefined' && typeof window.setInterval === 'function') {
+        setInterval(function () {
+            if (window.Matchmaking && window.Matchmaking.queue) {
+                window.Matchmaking.queue.tick();
+            }
+        }, 1000);
+    }
+
+    // --- LEADERBOARD HELPERS ---
+    /**
+     * Sort array of players by rating, descending
+     * @param {Array} players
+     * @returns {Array} sorted copy
+     */
+    function getLeaderboard(players) {
+        return players.slice().sort(function(a, b){ return b.rating - a.rating; });
+    }
+
+    // --- EXPORT ---
     return {
+        calculateExpected: calculateExpected,
+        calculateNewELO: calculateNewELO,
         MatchmakingQueue: MatchmakingQueue,
-        updateElo: updateElo,
-        expectedScore: expectedScore,
-        kFactor: kFactor,
-        INITIAL_RATING: INITIAL_RATING,
+        getLeaderboard: getLeaderboard,
+        START_ELO: START_ELO,
         PROVISIONAL_GAMES: PROVISIONAL_GAMES
     };
 }));
