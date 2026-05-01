@@ -140,3 +140,43 @@ button:disabled {
     text-align: left;
     min-width:200px;
 }
+.leaderboard-panel {
+    margin-top:20px;
+    background:rgba(0,0,0,0.12);
+    padding:16px 7px;
+    border-radius:8px;
+    box-shadow:0 2px 8px rgba(0,0,0,0.15);
+    display:inline-block;
+    min-width:250px;
+}
+.lb-table {
+    width:100%;
+    border-collapse:collapse;
+    margin-top:6px;
+}
+.lb-table th, .lb-table td {
+    padding:4px 8px;
+    text-align:left;
+    border-bottom: 1px solid rgba(255,255,255,0.14);
+}
+.lb-table th {
+    background:rgba(100,112,234,0.26);
+}
+.lb-table tr:hover {
+    background:rgba(255,255,255,0.08);
+}
+.matchmaking-panel {
+    margin-top:22px;
+    padding:10px 16px;
+    background:rgba(0,0,0,0.11);
+    border-radius:8px;
+    display:inline-block;
+    box-shadow:0 2px 6px rgba(0,0,0,0.10);
+}
+#match-status {
+    display:inline-block;
+    margin-left:14px;
+    font-weight:700;
+    color:#ffd700;
+    font-size:1.04em;
+}

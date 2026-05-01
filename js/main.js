@@ -12,18 +12,43 @@ let leaderboard = null;
 let tournament = null;
 
 function Player(id, name) {
+    // See matchmaking.js for ELO logic
     this.id = id;
     this.name = name;
-    this.rating = 1000;
+    this.rating = 1500;
     this.isProvisional = true;
     this.gamesPlayed = 0;
-    this.ratingHistory = [{rating: 1000}];
+    this.ratingHistory = [{rating: 1500}];
+    this.matchHistory = [];
 }
 function Leaderboard() {
     this.players = [];
 }
 Leaderboard.prototype.setPlayers = function(players) {
     this.players = players;
+};
+Leaderboard.prototype.getSorted = function() {
+    return this.players.slice().sort(function(a,b){
+        return b.rating - a.rating;
+    });
+};
+Leaderboard.prototype.render = function() {
+    if (typeof document === 'undefined') return;
+    let board = document.getElementById('leaderboard-panel');
+    if (!board) {
+        board = document.createElement('div');
+        board.id = 'leaderboard-panel';
+        board.className = 'leaderboard-panel';
+        document.body.appendChild(board);
+    }
+    let sorted = this.getSorted();
+    let html = `<h3>Leaderboard (ELO)</h3><table class="lb-table"><tr><th>Rank</th><th>Name</th><th>Rating</th><th>Games</th></tr>`;
+    for (let i=0;i<sorted.length;i++) {
+        let p = sorted[i];
+        html += `<tr><td>${i+1}</td><td>${p.name}</td><td>${p.rating} ${p.isProvisional ? '<span style="font-size:0.85em;color:#ff0">(P)</span>' : ''}</td><td>${p.gamesPlayed}</td></tr>`;
+    }
+    html += `</table>`;
+    board.innerHTML = html;
 };
 // Setup functions
 function setupPlayer() {
@@ -76,73 +101,94 @@ function drawRatingHistoryGraph() {
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     const hist = player.ratingHistory;
-    if(hist.length < 2) return;
-    let max = Math.max(...hist.map(x=>x.rating));
-    let min = Math.min(...hist.map(x=>x.rating));
-    let span = max-min+1;
+    let min = Math.min(...hist.map(h=>h.rating)), max = Math.max(...hist.map(h=>h.rating)),
+        margin = 10, h = canvas.height, w = canvas.width;
+    let scaleY = (max - min) > 0 ? (h-2*margin)/(max-min) : 1;
+    let scaleX = (w-2*margin)/Math.max(1,hist.length-1);
+    ctx.strokeStyle = '#00ffa0'; ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(0,canvas.height-(hist[0].rating-min)/span*canvas.height);
-    for(let i=1;i<hist.length;i++) {
-        ctx.lineTo(i/hist.length*canvas.width, canvas.height-(hist[i].rating-min)/span*canvas.height);
+    for (let i=0;i<hist.length;i++) {
+        let x = margin + i*scaleX;
+        let y = h-margin - ((hist[i].rating-min)*scaleY);
+        if (i==0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
     }
-    ctx.strokeStyle = '#ffd700';
     ctx.stroke();
+    ctx.fillStyle = '#ffd700'; ctx.fillText('ELO', 6, 14);
+    ctx.font = 'bold 12px Arial';
+    ctx.fillStyle = '#fff'; ctx.fillText('Games', w-44, h-6);
+    ctx.fillStyle = '#aaa'; ctx.font = '10px Arial';
+    ctx.fillText('Min '+min, 6, h-2);
+    ctx.fillText('Max '+max, w-60, 14);
 }
-function startGame() {
-    game = new TetrisGame();
-    ai = new AIPlayer(game);
-    renderer = new Renderer(document.getElementById('game-canvas'), document.getElementById('next-canvas'), game);
-    game.reset();
-    updateInfoPanel();
-    clearInterval(gameLoop);
-    clearInterval(aiLoop);
-    gameLoop = setInterval(gameTick, 30);
-    aiLoop = setInterval(aiTick, 90);
-}
-function updateInfoPanel() {
-    if(typeof document==='undefined') return;
-    document.getElementById('score').textContent = game.score;
-    document.getElementById('lines').textContent = 'Lines: '+game.lines;
-    document.getElementById('level').textContent = 'Level: '+game.level;
-    document.getElementById('max-combo').textContent = 'Max Combo: '+game.maxCombo;
-    document.getElementById('combo').textContent = game.comboCounter>0?game.comboCounter:'0';
-}
-function gameTick() {
-    if(game && !game.paused && !game.gameOver) {
-        game.handleVisualUpdates && game.handleVisualUpdates(); // Combo effects
-        renderer.drawGrid();
-        renderer.drawPiece();
-        updateInfoPanel();
+// Matchmaking UI control:
+function setupMatchmakingPanel() {
+    if (typeof document === 'undefined') return;
+    let panel = document.getElementById('matchmaking-panel');
+    if (!panel) {
+        panel = document.createElement('div');
+        panel.id = 'matchmaking-panel';
+        panel.className = 'matchmaking-panel';
+        document.body.appendChild(panel);
+    }
+    panel.innerHTML = `<button id="match-btn">Find Match</button><span id="match-status"></span>`;
+    const btn = document.getElementById('match-btn');
+    btn.onclick = function() {
+        matchMake();
     }
 }
-function aiTick() {
-    if(game && ai && !game.paused && !game.gameOver && ai.enabled) {
-        aiMove();
+function matchMake() {
+    if (!queue) return;
+    queue.enqueue(player);
+    displayMatchStatus('Searching for opponent...');
+    let timeWaited = 0;
+    let searchInterval = setInterval(function() {
+        queue.matchTick();
+        // Try to match
+        let match = null;
+        for (let m of queue.activeMatches) {
+            if ((m.p1 === player || m.p2 === player) && !m.startedNotified) {
+                match = m;
+                m.startedNotified = true;
+                break;
+            }
+        }
+        if (match) {
+            clearInterval(searchInterval);
+            let opponent = (match.p1 === player) ? match.p2 : match.p1;
+            displayMatchStatus('Matched vs ' + opponent.name + ' (' + opponent.rating + ')! Game starting...');
+            // Simulate result (AI vs AI)
+            setTimeout(function() {
+                let winner = Math.random() < 0.5 ? player : opponent; // Pure random, replace with proper Tetris battle
+                queue.endMatch(match, winner.id);
+                displayMatchStatus('Match ended. ' + (winner === player ? 'You win!' : 'You lose.') + ' Rating updated.');
+                leaderboard.render();
+                updateProfileUI();
+            }, 3000);
+        }
+        timeWaited += 500;
+        if (!match && timeWaited >= 60000) {
+            clearInterval(searchInterval);
+            queue.dequeue(player);
+            displayMatchStatus('No opponent found after 60s. Try again later.');
+        }
+    }, 500);
+}
+function displayMatchStatus(msg) {
+    if (typeof document !== 'undefined') {
+        let status = document.getElementById('match-status');
+        if (status) status.innerHTML = msg;
     }
 }
-function aiMove() {
-    // For simplicity: just call hard drop if possible
-    game.hardDrop();
-}
-function setupEventListeners() {
-    if(typeof document===undefined) return;
-    document.getElementById('start-btn').onclick = function() {
-        ai.enable();
-        if(!gameLoop)gameLoop = setInterval(gameTick,30);
-        if(!aiLoop)aiLoop = setInterval(aiTick,90);
-    };
-    document.getElementById('pause-btn').onclick = function() {
-        game.paused = !game.paused;
-    };
-    document.getElementById('reset-btn').onclick = function() {
-        clearInterval(gameLoop); clearInterval(aiLoop);
-        ai.disable();
-        startGame();
-    };
-}
-document.addEventListener('DOMContentLoaded',function(){
+// App initialization
+function mainInit() {
     setupPlayer();
     setupProfilePanel();
-    startGame();
-    setupEventListeners();
-});
+    setupMatchmakingPanel();
+    leaderboard.render();
+}
+if (typeof window !== 'undefined') {
+    window.onload = function() {
+        mainInit();
+    };
+    window.Player = Player;
+}

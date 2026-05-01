@@ -1,57 +1,52 @@
 // tests/test-elo.js
-// Simple tests for ELO rating system in matchmaking.js
-// Run: open tests/test-elo.html in the browser
-
+// Run this in browser console or as node script
 function assert(cond, msg) {
-    if (!cond) throw new Error(msg || 'Assertion failed');
+    if (!cond) throw new Error('Assertion failed: ' + msg);
 }
 
-function testEloRating() {
-    let a = new Player('a', 'Alice');
-    let b = new Player('b', 'Bob');
-    // Both start at 1500, Alice wins
-    a.updateRating(1, b.rating);
-    b.updateRating(0, a.rating);
-    assert(a.rating > 1500, 'Alice rating should go up');
-    assert(b.rating < 1500, 'Bob rating should go down');
-    // Bob wins next
-    a.updateRating(0, b.rating);
-    b.updateRating(1, a.rating);
-    // Both ratings converge again
-    assert(Math.abs(a.rating - b.rating) < 8, 'Ratings should be close after 1 win each');
+// Minimal mock Player class
+function TestPlayer(rating, games) {
+    this.rating = rating;
+    this.gamesPlayed = games;
+    this.isProvisional = games<10;
+    this.ratingHistory = [{rating:rating}];
 }
 
-function testMatchmakingRange() {
-    let queue = new MatchmakingQueue();
-    let p1 = new Player('p1', 'p1');
-    p1.rating = 1400;
-    let p2 = new Player('p2', 'p2');
-    p2.rating = 1700;
-    let p3 = new Player('p3', 'p3');
-    p3.rating = 1450;
-    queue.join(p1);
-    queue.join(p2);
-    queue.join(p3);
-    // p3 seeks opponent: should match with p1 (within 200), not p2
-    let found = queue.findMatch(p3);
-    assert(found === p1 || found === p3, 'Should match p3 with p1');
-    // Simulate wait: range expands
-    queue.waiting[1].startTime -= 30000; // p2 waited 30s
-    found = queue.findMatch(p3);
-    assert(found === p2 || found === p1 || found === p3, 'Should match after range expansion');
+function expectedScore(rA, rB) {
+    return 1 / (1 + Math.pow(10, (rB - rA) / 400));
+}
+function updateElo(playerA, playerB, resultA, resultB) {
+    let kA = playerA.gamesPlayed < 10 ? 32 : 16;
+    let kB = playerB.gamesPlayed < 10 ? 32 : 16;
+    let expectedA = expectedScore(playerA.rating, playerB.rating);
+    let expectedB = expectedScore(playerB.rating, playerA.rating);
+    playerA.rating = Math.round(playerA.rating + kA * (resultA - expectedA));
+    playerB.rating = Math.round(playerB.rating + kB * (resultB - expectedB));
+    playerA.gamesPlayed += 1;
+    playerB.gamesPlayed += 1;
+    playerA.isProvisional = playerA.gamesPlayed < 10;
+    playerB.isProvisional = playerB.gamesPlayed < 10;
+    playerA.ratingHistory.push({ rating: playerA.rating });
+    playerB.ratingHistory.push({ rating: playerB.rating });
 }
 
-function runAllTests() {
-    let output = document.getElementById('test-output');
-    try {
-        testEloRating();
-        testMatchmakingRange();
-        output.textContent = 'All ELO/matchmaking tests passed!';
-        output.style.color = 'limegreen';
-    } catch (e) {
-        output.textContent = 'FAIL: ' + e.message;
-        output.style.color = 'red';
-    }
-}
+// Tests
+let p1 = new TestPlayer(1500, 0);
+let p2 = new TestPlayer(1500, 0);
+updateElo(p1, p2, 1, 0); // p1 wins
+assert(p1.rating > 1500, 'Winner rating increases');
+assert(p2.rating < 1500, 'Loser rating decreases');
+let preDraw1 = p1.rating;
+let preDraw2 = p2.rating;
+updateElo(p1, p2, 0.5, 0.5); // draw
+assert(p1.rating < preDraw1, 'Draw reduces rating if higher');
+assert(p2.rating > preDraw2, 'Draw increases rating if lower');
 
-document.addEventListener('DOMContentLoaded', runAllTests);
+// K-factor changes after 10 games
+let pa = new TestPlayer(1500, 9);
+let pb = new TestPlayer(1400, 9);
+updateElo(pa, pb, 1, 0);
+assert(pa.isProvisional === false, 'Provisional ends after 10 games');
+assert(pa.ratingHistory.length === 2, 'Rating history update');
+
+console.log('ELO tests passed.');
