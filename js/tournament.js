@@ -1,260 +1,295 @@
-/* tournament.js - Tournament Bracket System for Auto-Playing Tetris
- * Pure Vanilla JS, bracket generation, match scheduling, visualization, and admin controls.
- * Compatible with core Tetris/AI/Renderer/Main codebase.
+/**
+ * tournament.js
+ * Pure vanilla JS Tournament Bracket Logic for Tetris AI Tournament
  */
 
 class Tournament {
-    constructor(options = {}) {
-        this.players = []; // [{id,name,elo}]
+    constructor(opts) {
+        this.maxPlayers = opts && opts.maxPlayers ? opts.maxPlayers : 8; // 8, 16, 32 supported
+        this.bestOf = opts && opts.bestOf ? opts.bestOf : 3; // Match length (3 or 5)
+        this.players = []; // [{ id, name, rating, seed }]
+        this.bracket = [];
+        this.matches = [];
         this.rounds = [];
-        this.matchFormat = options.matchFormat || 3; // best-of-N
-        this.maxPlayers = options.maxPlayers || 8; // 8/16/32
-        this.state = 'waiting'; // waiting, ongoing, finished
-        this.adminMode = false;
-        this.seeded = false;
-        this.history = [];
+        this.status = 'not_started'; // 'not_started', 'in_progress', 'finished'
+        this.champion = null;
         this.stats = {
-            tournamentsHosted: 0,
-            matchesPlayed: 0,
-            champions: [] // [{name,id}]
+            startTime: null,
+            endTime: null,
+            totalMatches: 0,
         };
+        this.history = this._fetchHistory();
     }
 
-    setPlayers(players) {
-        this.players = players.slice(0, this.maxPlayers).map(p => ({...p}));
-        this.state = 'waiting';
-        this.rounds = [];
-        this.seeded = false;
-    }
-
-    seedPlayersByELO() {
-        this.players.sort((a, b) => b.elo - a.elo);
-        this.seeded = true;
-    }
-
-    startTournament(matchFormat, maxPlayers) {
-        if (matchFormat) this.matchFormat = matchFormat;
-        if (maxPlayers) this.maxPlayers = maxPlayers;
-        if (!this.seeded) this.seedPlayersByELO();
-        this.state = 'ongoing';
-        this.rounds = this.generateBracket(this.players);
-        this.stats.tournamentsHosted++;
-        this.history.push({
-            date: new Date(),
-            players: this.players.map(p => ({id: p.id, name: p.name, elo: p.elo})),
-            rounds: JSON.parse(JSON.stringify(this.rounds)),
-            winner: null,
-            format: this.matchFormat,
-            size: this.maxPlayers
+    /**
+     * Adds players to the tournament. Takes an array of player objects,
+     * assigns seeds, sorts by ELO, and seeds for bracket distribution.
+     */
+    addPlayers(players) {
+        // players: array of objects like { id, name, rating }
+        this.players = players.map(function(p, i) {
+            return Object.assign({}, p, { seed: i + 1 });
         });
+        this.players = this._sortByELO(this.players);
+        this.players = this._seedPlayers(this.players);
     }
 
-    generateBracket(players) {
-        // Generates bracket as array of rounds: each round is array of matches
-        let numPlayers = players.length;
-        let bracketSize = 1;
-        while (bracketSize < numPlayers) bracketSize *= 2;
-        let padded = players.slice();
-        while (padded.length < bracketSize) {
-            padded.push({id: 'bye', name: 'BYE', elo: 0});
+    /**
+     * Starts the tournament, generates bracket, rounds, matches, and sets status.
+     */
+    startTournament() {
+        if (!Array.isArray(this.players) || this.players.length < 2) {
+            throw new Error('Tournament needs at least 2 players');
         }
-        const rounds = [];
-        let currentPlayers = padded;
-        while (currentPlayers.length > 1) {
-            let matches = [];
-            for (let i = 0; i < currentPlayers.length; i += 2) {
-                matches.push({
-                    p1: currentPlayers[i],
-                    p2: currentPlayers[i + 1],
-                    games: [], // For best-of-N
-                    winner: null,
-                    matchId: 'R' + rounds.length + '-' + i,
-                    replayLinks: [],
-                    status: 'scheduled', // scheduled, in-progress, finished
-                    bo: this.matchFormat,
-                    scheduledTime: new Date(Date.now() + matches.length * 30000), // Simple schedule
-                    notificationsSent: false
-                });
+        this.status = 'in_progress';
+        this.stats.startTime = Date.now();
+        this.bracket = this._generateBracket();
+        this.rounds = this._generateRounds(this.bracket);
+        this.matches = this._flattenRounds(this.rounds);
+        this._saveState();
+    }
+
+    getCurrentRoundNumber() {
+        for (let i = 0; i < this.rounds.length; i++) {
+            if (this.rounds[i].some(function(match) { return match.status !== 'finished'; })) {
+                return i + 1;
             }
-            rounds.push(matches);
-            currentPlayers = matches.map(m => ({id: null, name: null, elo: null, fromMatch: m.matchId}));
         }
-        return rounds;
+        return this.rounds.length;
     }
 
-    advanceMatch(roundIdx, matchIdx, winner) {
-        const match = this.rounds[roundIdx][matchIdx];
-        match.winner = winner;
+    getCurrentRoundMatches() {
+        for (let i = 0; i < this.rounds.length; i++) {
+            if (this.rounds[i].some(function(m) { return m.status !== 'finished'; })) {
+                return this.rounds[i];
+            }
+        }
+        return [];
+    }
+
+    getMatchById(matchId) {
+        return this.matches.find(function(m) { return m.id === matchId; });
+    }
+
+    /**
+     * Reports a match result, updates bracket, propagates winner.
+     */
+    reportMatchResult(matchId, winnerId, replayUrl) {
+        var match = this.getMatchById(matchId);
+        if (!match || match.status === 'finished') return;
+
         match.status = 'finished';
-        this.stats.matchesPlayed++;
-        // Auto-advance winner to next round
-        if (roundIdx < this.rounds.length - 1) {
-            // Find spot in next round
-            let nextRound = this.rounds[roundIdx + 1];
-            let nextMatchIdx = Math.floor(matchIdx / 2);
-            let slotIdx = matchIdx % 2;
-            let nextMatch = nextRound[nextMatchIdx];
-            if (slotIdx === 0) {
-                nextMatch.p1 = winner;
-            } else {
-                nextMatch.p2 = winner;
+        match.winner = winnerId;
+        match.replay = replayUrl || null;
+        match.completedOn = Date.now();
+
+        // Propagate winner to next match
+        if (typeof match.nextMatchId === 'number' && typeof match.slotInNext === 'number') {
+            var advMatch = this.getMatchById(match.nextMatchId);
+            if (advMatch && Array.isArray(advMatch.players) && advMatch.players.length > match.slotInNext) {
+                var winnerPlayer = this.players.find(function(p) { return p.id === winnerId; });
+                advMatch.players[match.slotInNext] = winnerPlayer || null;
             }
-        } else {
-            this.state = 'finished';
-            this.stats.champions.push({name: winner.name, id: winner.id});
-            this.history[this.history.length-1].winner = winner;
         }
+        this._maybeAutoFillNextRound();
+        this._advanceBracket();
+        this._saveState();
     }
 
-    getCurrentRound() {
-        for (let r = 0; r < this.rounds.length; r++) {
-            let unfinished = this.rounds[r].some(m => m.status !== 'finished');
-            if (unfinished) return r;
-        }
-        return this.rounds.length - 1;
-    }
-
-    addGameResult(roundIdx, matchIdx, winner, replayLink) {
-        const match = this.rounds[roundIdx][matchIdx];
-        match.games.push(winner);
-        if (replayLink) match.replayLinks.push(replayLink);
-        // Check best-of-N
-        let winCount = {};
-        for (let g of match.games) {
-            winCount[g.id] = (winCount[g.id] || 0) + 1;
-        }
-        let bo = match.bo;
-        for (let pid in winCount) {
-            if (winCount[pid] >= Math.ceil(bo/2)) {
-                this.advanceMatch(roundIdx, matchIdx, match.p1.id === pid ? match.p1 : match.p2);
-                break;
+    // Helper: autofill next round with previous round winners
+    _maybeAutoFillNextRound() {
+        for (var roundIdx = 0; roundIdx < this.rounds.length - 1; roundIdx++) {
+            var round = this.rounds[roundIdx];
+            var allFinished = round.every(function(m) { return m.status === 'finished'; });
+            if (!allFinished) continue;
+            var nextRound = this.rounds[roundIdx + 1];
+            for (var m = 0; m < nextRound.length; m++) {
+                for (var slot = 0; slot < 2; slot++) {
+                    if (!nextRound[m].players[slot]) {
+                        // Fill slot if corresponding previous-round winner available
+                        var prevMatchIdx = m * 2 + slot;
+                        if (round[prevMatchIdx] && round[prevMatchIdx].winner) {
+                            var winnerPlayer = this.players.find(function(p) { return p.id === round[prevMatchIdx].winner; });
+                            nextRound[m].players[slot] = winnerPlayer || null;
+                        }
+                    }
+                }
             }
         }
     }
 
-    notifyPlayers() {
-        // For each scheduled match, send notification once
-        let currentRound = this.getCurrentRound();
-        let matches = this.rounds[currentRound];
-        for (let m of matches) {
-            if (!m.notificationsSent && m.status === 'scheduled') {
-                // For demo: popup
-                alert('Match scheduled: ' + m.p1.name + ' vs ' + m.p2.name + ' at ' + m.scheduledTime.toLocaleTimeString());
-                m.notificationsSent = true;
-            }
+    _advanceBracket() {
+        // If all matches finished, set tournament as finished and determine champion
+        var unfinished = this.matches.filter(function(m) { return m.status !== 'finished'; });
+        if (unfinished.length === 0) {
+            this.status = 'finished';
+            this.stats.endTime = Date.now();
+            this.champion = this._findChampion();
+            this._addToHistory({
+                champion: this.champion,
+                startTime: this.stats.startTime,
+                endTime: this.stats.endTime,
+                players: this.players.map(function(p) { return { id: p.id, name: p.name, rating: p.rating }; }),
+                matches: this.matches.map(function(m) {
+                    return {
+                        id: m.id,
+                        winner: m.winner,
+                        players: m.players.map(function(p) { return p ? p.id : null; })
+                    };
+                })
+            });
         }
     }
 
     getBracketTree() {
-        // Full bracket as nested tree structure
-        function buildTree(rounds, rIdx = 0, mIdx = 0) {
-            if (rIdx >= rounds.length) return null;
-            let match = rounds[rIdx][mIdx];
-            let left = buildTree(rounds, rIdx + 1, mIdx * 2);
-            let right = buildTree(rounds, rIdx + 1, mIdx * 2 + 1);
-            return {
-                match,
-                left,
-                right
-            };
+        return this.bracket;
+    }
+
+    getChampion() {
+        return this.champion;
+    }
+
+    _findChampion() {
+        if (!this.rounds.length) return null;
+        var finalRound = this.rounds[this.rounds.length - 1];
+        var finalMatch = finalRound[0];
+        if (finalMatch && finalMatch.status === 'finished' && finalMatch.winner) {
+            var champ = this.players.find(function(p) { return p.id === finalMatch.winner; });
+            return champ || null;
         }
-        return buildTree(this.rounds);
+        return null;
     }
-}
 
-// Simple admin controls UI
-function setupTournamentAdminPanel(tournament, containerId = 'tournament-admin-panel') {
-    let panel = document.createElement('div');
-    panel.className = 'admin-panel';
-    panel.id = containerId;
-    panel.innerHTML = `
-        <h3>Tournament Admin</h3>
-        <label>Players: <input id="admin-players-count" type="number" min="8" max="32" value="${tournament.maxPlayers}"/></label><br/>
-        <label>Best-of: <select id="admin-bo"><option>3</option><option>5</option></select></label><br/>
-        <button id="admin-seed">Seed by ELO</button>
-        <button id="admin-start">Start Tournament</button>
-        <button id="admin-reset">Reset</button>
-        <div id="admin-status"></div>
-    `;
-    document.body.appendChild(panel);
-    document.getElementById('admin-seed').onclick = () => {
-        tournament.seedPlayersByELO();
-        document.getElementById('admin-status').textContent = 'Players seeded.';
-    };
-    document.getElementById('admin-start').onclick = () => {
-        let count = parseInt(document.getElementById('admin-players-count').value);
-        let bo = parseInt(document.getElementById('admin-bo').value);
-        tournament.startTournament(bo, count);
-        document.getElementById('admin-status').textContent = 'Tournament started.';
-        renderTournamentBracket(tournament);
-    };
-    document.getElementById('admin-reset').onclick = () => {
-        tournament.setPlayers(tournament.players);
-        tournament.state = 'waiting';
-        document.getElementById('admin-status').textContent = 'Tournament reset.';
-        renderTournamentBracket(tournament);
-    };
-}
+    /**
+     * Sort by descending ELO (best = 1st seed)
+     */
+    _sortByELO(players) {
+        var clone = players.slice();
+        clone.sort(function(a, b) { return b.rating - a.rating; });
+        return clone.map(function(p, i) {
+            var copy = Object.assign({}, p);
+            copy.seed = i + 1;
+            return copy;
+        });
+    }
 
-// Bracket visualization
-function renderTournamentBracket(tournament, containerId = 'tournament-bracket-panel') {
-    let panel = document.getElementById(containerId);
-    if (!panel) {
-        panel = document.createElement('div');
-        panel.className = 'bracket-panel';
-        panel.id = containerId;
-        document.body.appendChild(panel);
+    /**
+     * Arrange players into bracket-seeded order.
+     */
+    _seedPlayers(players) {
+        var n = players.length;
+        var seeding;
+        if (n === 8) seeding = [1, 8, 4, 5, 3, 6, 2, 7];
+        else if (n === 16) seeding = [1, 16, 8, 9, 5, 12, 4, 13, 3, 14, 6, 11, 7, 10, 2, 15];
+        else if (n === 32) seeding = [1, 32, 16, 17, 8, 25, 9, 24, 5, 28, 12, 21, 13, 20, 4, 29, 3, 30, 14, 19, 11, 22, 6, 27, 7, 26, 10, 23, 15, 18, 2, 31];
+        else seeding = Array(n).fill(0).map(function(_, i) { return i + 1; });
+        var seedMap = {};
+        players.forEach(function(p) { seedMap[p.seed] = p; });
+        var newOrder = [];
+        for (var i = 0; i < seeding.length; i++) {
+            if (seedMap[seeding[i]]) newOrder.push(seedMap[seeding[i]]);
+        }
+        return newOrder.length === players.length ? newOrder : players;
     }
-    panel.innerHTML = '<h3>Tournament Bracket</h3>';
-    let rounds = tournament.rounds;
-    if (!rounds || !rounds.length) {
-        panel.innerHTML += '<p>No bracket generated.</p>';
-        return;
+
+    /**
+     * Returns a tree for bracket rounds. [ [0,1], [2,3], ... ]
+     */
+    _generateBracket() {
+        var count = this.players.length;
+        var rounds = Math.log2(count);
+        var treeStruct = [this.players.map(function(_, i) { return i; })];
+        for (var i = 0; i < rounds; i++) {
+            var last = treeStruct[treeStruct.length - 1];
+            var next = [];
+            for (var j = 0; j < last.length; j += 2) {
+                next.push([last[j], last[j + 1]]);
+            }
+            treeStruct.push(next);
+        }
+        return treeStruct;
     }
-    let bracketDiv = document.createElement('div');
-    bracketDiv.className = 'bracket-tree';
-    for (let r = 0; r < rounds.length; r++) {
-        let roundDiv = document.createElement('div');
-        roundDiv.className = 'bracket-round';
-        roundDiv.innerHTML = `<div class='round-title'>Round ${r + 1}</div>`;
-        for (let m = 0; m < rounds[r].length; m++) {
-            let match = rounds[r][m];
-            let status = match.status === 'finished' ? '🏆' : '';
-            let winner = match.winner ? 'Winner: ' + match.winner.name : '';
-            let replay = match.replayLinks.length ? '<a target="_blank" href="' + match.replayLinks[match.replayLinks.length - 1] + '">Replay</a>' : '';
-            roundDiv.innerHTML += `<div class='bracket-match ${status ? 'champion' : ''}'>
-                <span>${match.p1.name} vs ${match.p2.name}</span> <span>[BO${match.bo}]</span> ${winner} ${replay}
-            </div>`;
-            // Champion celebration
-            if (r === rounds.length - 1 && match.winner) {
-                roundDiv.innerHTML += `<div class='champion-celebration'>🎉 Champion: ${match.winner.name} 🎉</div>`;
+
+    /**
+     * Returns an array of rounds, each containing match objects
+     */
+    _generateRounds(bracket) {
+        var matchId = 1;
+        var rounds = [];
+        for (var r = 1; r < bracket.length; r++) {
+            var curr = bracket[r];
+            var roundMatches = [];
+            for (var i = 0; i < curr.length; i++) {
+                var playersIdx = Array.isArray(curr[i]) && typeof curr[i][0] === 'number' ? [curr[i][0], curr[i][1]] : [null, null];
+                var match = {
+                    id: matchId++,
+                    round: r,
+                    players: [playersIdx[0] != null ? this.players[playersIdx[0]] : null, playersIdx[1] != null ? this.players[playersIdx[1]] : null],
+                    status: 'pending',
+                    winner: null,
+                    bestOf: this.bestOf,
+                    nextMatchId: null,
+                    slotInNext: null, // 0 or 1 for left/right
+                    replay: null
+                };
+                roundMatches.push(match);
+            }
+            rounds.push(roundMatches);
+        }
+        // Assign nextMatchId, slotInNext for auto-advance
+        for (var r2 = 0; r2 < rounds.length - 1; r2++) {
+            var currRound = rounds[r2];
+            var nextRound = rounds[r2 + 1];
+            for (var im = 0; im < currRound.length; im++) {
+                var nextIdx = Math.floor(im / 2);
+                var slot = im % 2;
+                currRound[im].nextMatchId = nextRound[nextIdx].id;
+                currRound[im].slotInNext = slot;
             }
         }
-        bracketDiv.appendChild(roundDiv);
+        return rounds;
     }
-    // Stats
-    let statsDiv = document.createElement('div');
-    statsDiv.className = 'tournament-stats';
-    statsDiv.innerHTML = `<h4>Stats</h4>Matches: ${tournament.stats.matchesPlayed}<br/>Tournaments Hosted: ${tournament.stats.tournamentsHosted}<br/>Champions: ${tournament.stats.champions.map(c => c.name).join(', ')}`;
-    panel.appendChild(bracketDiv);
-    panel.appendChild(statsDiv);
-    // Tournament history
-    let historyDiv = document.createElement('div');
-    historyDiv.className = 'tournament-history';
-    historyDiv.innerHTML = '<h4>History</h4>';
-    for (let h of tournament.history) {
-        historyDiv.innerHTML += `<div>On ${h.date.toLocaleString()}: Winner - ${h.winner ? h.winner.name : 'TBD'} (${h.size}p, BO${h.format})</div>`;
-    }
-    panel.appendChild(historyDiv);
-}
 
-// Example: Hook into existing main.js
-window.addEventListener('DOMContentLoaded', function () {
-    if (!window.tournament) {
-        window.tournament = new Tournament({matchFormat: 3, maxPlayers: 8});
-        // For demo: copy allPlayers from main.js
-        if (window.allPlayers) window.tournament.setPlayers(window.allPlayers);
-        setupTournamentAdminPanel(window.tournament);
-        renderTournamentBracket(window.tournament);
+    _flattenRounds(rounds) {
+        return rounds.reduce(function(acc, round) { return acc.concat(round); }, []);
     }
-});
+
+    // Browser localStorage State
+    _saveState() {
+        var state = JSON.stringify({
+            maxPlayers: this.maxPlayers,
+            bestOf: this.bestOf,
+            players: this.players,
+            bracket: this.bracket,
+            matches: this.matches,
+            rounds: this.rounds,
+            status: this.status,
+            champion: this.champion,
+            stats: this.stats
+        });
+        if (typeof localStorage !== 'undefined') {
+            localStorage.setItem('tournamentState', state);
+        }
+    }
+
+    _fetchHistory() {
+        if (typeof localStorage === 'undefined') return [];
+        var str = localStorage.getItem('tournamentHistory');
+        return str ? JSON.parse(str) : [];
+    }
+
+    _addToHistory(entry) {
+        this.history.unshift(entry);
+        if (this.history.length > 12) this.history.length = 12;
+        if (typeof localStorage !== 'undefined') {
+            localStorage.setItem('tournamentHistory', JSON.stringify(this.history));
+        }
+    }
+
+    resetHistory() {
+        if (typeof localStorage !== 'undefined') {
+            localStorage.removeItem('tournamentHistory');
+        }
+        this.history = [];
+    }
+}
