@@ -83,156 +83,129 @@ function setupPlayer() {
     }
 }
 
-function runTetris() {
-    // Initializes Tetris core
-    setupPlayer();
-    // Select main DOM elements
-    let gameCanvas = document.getElementById('game-canvas');
-    let nextCanvas = document.getElementById('next-canvas');
-    game = new TetrisGame();
-    renderer = new Renderer(gameCanvas, nextCanvas, game);
-    ai = new AIPlayer(game);
-    // Simple main loop
-    function gameTick() {
-        if (!game.paused && !game.gameOver) {
-            game.step();
-            renderer.drawGrid();
-            renderer.drawPiece();
-            renderer.drawNext();
-            updateGameStatsDisplay();
-        }
-        gameLoop = setTimeout(gameTick, 50);
+// --- TOURNAMENT INTEGRATION ---
+function setupTournamentSystem() {
+    // Tournament UI
+    var tourDiv = document.getElementById('tournament-panel');
+    if (!tourDiv) {
+        tourDiv = document.createElement('div');
+        tourDiv.id = 'tournament-panel';
+        tourDiv.className = 'tournament-panel';
+        document.body.appendChild(tourDiv);
     }
-    // Start/pause/reset buttons
-    document.getElementById('start-btn').onclick = function() {
-        ai.enable();
-        game.paused = false;
-    };
-    document.getElementById('pause-btn').onclick = function() {
-        game.paused = true;
-        ai.disable();
-    };
-    document.getElementById('reset-btn').onclick = function() {
-        game = new TetrisGame();
-        renderer.game = game;
-        ai = new AIPlayer(game);
-        ai.disable();
-        game.paused = false;
-        renderer.drawGrid();
-        renderer.drawNext();
-        updateGameStatsDisplay();
-    };
-    // Render first frame
-    renderer.drawGrid();
-    renderer.drawNext();
-    updateGameStatsDisplay();
-    gameTick();
+    tourDiv.innerHTML = '<h2>Tournament Bracket</h2>' +
+        '<div id="tournament-bracket-panel"></div>' +
+        '<div id="tournament-controls"></div>' +
+        '<div id="tournament-history-panel"></div>';
+    // Controls
+    setTimeout(function() {
+        if (typeof Tournament !== 'undefined') {
+            // Set up admin controls
+            if (!window.tournament) {
+                var TournamentClass = Tournament;
+            } else {
+                TournamentClass = window.tournament.constructor;
+            }
+            var tInstance = window.activeTournament || null;
+            if (!tInstance && typeof Leaderboard !== 'undefined' && leaderboard) {
+                var options = {
+                    players: leaderboard.getSorted().slice(0, 8),
+                    matchLength: 3,
+                    bracketSize: 8,
+                    admin: player
+                };
+                tInstance = new TournamentClass(options);
+                window.activeTournament = tInstance;
+            }
+            tInstance.renderBracket('tournament-bracket-panel');
+            tInstance.renderAdminControls('tournament-controls');
+            tInstance.renderTournamentHistory('tournament-history-panel');
+            window.tournament = tInstance;
+        }
+    }, 90);
 }
 
-function updateGameStatsDisplay() {
-    let stats = [
-        { el: 'score', value: game.score },
-        { el: 'lines', value: 'Lines: ' + game.lines },
-        { el: 'level', value: 'Level: ' + game.level },
-        { el: 'max-combo', value: 'Max Combo: ' + game.maxCombo },
-        { el: 'combo', value: game.comboCounter },
-    ];
-    for (let stat of stats) {
-        let el = document.getElementById(stat.el);
-        if (el) el.innerHTML = stat.value;
+// Tournament match simulation
+function simulateTournamentMatch(match, callback) {
+    // Simulate games for match (AI vs AI)
+    var games = [];
+    var winP1 = 0, winP2 = 0;
+    var winRequired = match.options && match.options.winRequired ? match.options.winRequired : 2;
+    var p1Id = match.p1.id, p2Id = match.p2.id;
+    for (var i = 0; i < winRequired * 2 - 1; i++) {
+        // Simple random AI winner for demo, replace with real game later
+        var winnerId = Math.random() < 0.5 ? p1Id : p2Id;
+        var replay = '';
+        games.push({ winnerId: winnerId, replay: replay });
+        if (winnerId === p1Id) winP1++; else winP2++;
+        if (winP1 === winRequired || winP2 === winRequired) break;
     }
+    var seriesWinner = winP1 > winP2 ? p1Id : p2Id;
+    setTimeout(function() {
+        if (callback) callback(seriesWinner, games);
+    }, 150);
+    return { games: games, winner: seriesWinner };
 }
 
-// ========== TOURNAMENT SYSTEM =========== //
-function samplePlayers(count) {
-    // Demo only: generate bots+players, seeded by random ELO
-    let arr = [];
-    for (let i = 0; i < count; i++) {
-        arr.push({
-            id: 'p' + i,
-            name: (i === 0) ? player.name : 'Bot #' + i,
-            rating: (i === 0) ? player.rating : Math.floor(1200 + Math.random()*800)
-        });
-    }
-    return arr;
-}
-function initTournamentMode() {
-    // Let players pick bracket size
-    let panel = document.getElementById('tournament-panel');
-    if (!panel) {
-        panel = document.createElement('div');
-        panel.id = 'tournament-panel';
-        document.body.appendChild(panel);
-    }
-    let bracketOpts = [8, 16, 32];
-    panel.innerHTML = '<h2>Tournament Mode</h2>' +
-        '<label>Bracket Size: <select id="bracket-size-select">' +
-            bracketOpts.map(s => `<option>${s}</option>`).join('') +
-            '</select></label> ' +
-        '<label>Best-of: <select id="tournament-bestof"><option>3</option><option>5</option></select></label> ' +
-        '<button id="start-tournament-btn">Start Tournament</button>' +
-        '<div id="bracket-view"></div>' +
-        '<div id="tourn-admin-panel"></div>' +
-        '<div id="tourn-history-panel"></div>';
-    document.getElementById('start-tournament-btn').onclick = function() {
-        let s = Number(document.getElementById('bracket-size-select').value);
-        let b = Number(document.getElementById('tournament-bestof').value);
-        let sp = samplePlayers(s);
-        startTournamentWithPlayers(sp, b);
-    };
-    // Attempt to load last tournament
-    if (window.Tournament && Tournament.active) {
-        Tournament.active.renderBracket('bracket-view');
-        Tournament.active.renderAdminControls('tourn-admin-panel');
-        Tournament.active.renderHistory('tourn-history-panel');
-    }
-}
-function startTournamentWithPlayers(seedPlayers, bestOf) {
-    let t = new Tournament.Tournament({
-        id: 'main',
-        name: 'Auto-Playing Tetris',
-        players: seedPlayers,
-        bestOf: bestOf,
-        adminMode: true,
-        onUpdate: function(tourn) {
-            tourn.renderBracket('bracket-view');
-            tourn.renderAdminControls('tourn-admin-panel');
-            tourn.renderHistory('tourn-history-panel');
-        }
-    });
-    Tournament.active = t;
-    t.renderBracket('bracket-view');
-    t.renderAdminControls('tourn-admin-panel');
-    t.renderHistory('tourn-history-panel');
-}
-// Allow manual champion celebration replay
-function showChampionCelebration(championName) {
-    if (!championName) return;
-    let root = document.getElementById('champion-effect-root');
-    if (!root) {
-        root = document.createElement('div');
-        root.id = 'champion-effect-root';
-        document.body.appendChild(root);
-    }
-    root.innerHTML = '<div class="champion-celebration">🏆 Champion: <b>' + championName + '</b>!</div>';
-    setTimeout(() => { root.innerHTML = ''; }, 4000);
-}
-// On startup, add Tournament tab
+// Listen for admin simulation clicks for matches
 if (typeof window !== 'undefined') {
-    window.addEventListener('DOMContentLoaded', () => {
-        runTetris();
-        // Tournament tab
-        let tab = document.createElement('button');
-        tab.id = 'tournament-tab-btn';
-        tab.innerHTML = '🏆 Tournament';
-        tab.style.position = 'fixed';
-        tab.style.top = '18px';
-        tab.style.right = '18px';
-        tab.style.zIndex = 9999;
-        tab.onclick = function() {
-            initTournamentMode();
-            tab.style.opacity = 0.65;
-        };
-        document.body.appendChild(tab);
+    document.addEventListener('click', function(e) {
+        var t = window.tournament || window.activeTournament;
+        if (t) {
+            // Click on match to simulate (admin only)
+            if (e.target && e.target.classList && e.target.classList.contains('match')) {
+                var matchDiv = e.target;
+                var roundIdx = parseInt(matchDiv.parentElement.className.match(/round-(\d+)/)[1], 10) - 1;
+                var matchIdx = Array.prototype.indexOf.call(matchDiv.parentElement.children, matchDiv);
+                var match = t.rounds[roundIdx][matchIdx];
+                if (match && match.status === 'scheduled' && match.p1 && match.p2 && !match.winner) {
+                    simulateTournamentMatch(match, function(winner, games) {
+                        t.advanceMatch(match.id, winner, games);
+                        t.renderBracket('tournament-bracket-panel');
+                        if (t.completed && t.getChampion()) {
+                            showChampionEffect(t.getChampion().name);
+                        }
+                    });
+                }
+            }
+        }
     });
+}
+
+function showChampionEffect(name) {
+    var div = document.createElement('div');
+    div.className = 'champion-celebration';
+    div.innerHTML = '🏆 <span class="champion-anim-name">' + name + '</span> wins the Tournament! 🏆';
+    Object.assign(div.style, {
+        position: 'fixed',
+        top: '30%',
+        left: '50%',
+        transform: 'translate(-50%, -50%)',
+        background: 'rgba(40,19,100,0.9)',
+        color: '#ffd700',
+        fontSize: '2.5em',
+        fontWeight: 'bold',
+        padding: '24px 40px',
+        boxShadow: '0 0 44px #000',
+        borderRadius: '17px',
+        zIndex: 10000,
+        animation: 'champ-glow 1.4s infinite alternate'
+    });
+    document.body.appendChild(div);
+    setTimeout(function() {
+        document.body.removeChild(div);
+    }, 3800);
+}
+
+function mainInit() {
+    setupPlayer();
+    leaderboard.render();
+    setupTournamentSystem();
+}
+
+if (typeof window !== 'undefined') {
+    window.onload = function() {
+        mainInit();
+        // ... rest of game initialization ...
+    };
 }
