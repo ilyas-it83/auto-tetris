@@ -12,6 +12,7 @@ body {
     align-items: center;
     min-height: 100vh;
     color: #fff;
+    transition: background 0.4s;
 }
 .container {
     text-align: center;
@@ -142,28 +143,46 @@ button:disabled {
     min-width: 260px;
     max-width: 320px;
 }
-
-/* Combo Milestone Anim tweaks */
-#combo-effect {
-    text-shadow: 0 0 12px #ffd700, 2px 2px 8px #222, 0 0 32px #00ffa0;
-    filter: drop-shadow(2px 4px 6px #2229);
-    transition: opacity 0.18s;
-    animation: comboPop 0.32s cubic-bezier(.63,1.58,.56,1.01) alternate;
+/* Theme UI */
+.theme-panel {
+    background: rgba(30,30,40,0.92);
+    color: #fff;
+    border-radius: 9px;
+    box-shadow: 0 6px 32px rgba(0,0,0,0.66);
+    padding: 20px 16px;
+    width: 320px;
+    position: fixed;
+    top: 12px;
+    right: 12px;
+    z-index: 200;
+    font-family: inherit;
+    font-size: 1em;
 }
-@keyframes comboPop {
-    0% {
-        transform: scale(0.8) translate(-50%,-50%);
-        filter: blur(3px);
-        opacity: 0.2;
-    }
-    55% {
-        transform: scale(1.12) translate(-50%,-50%);
-        filter: blur(0px);
-        opacity: 1;
-    }
-    100% {
-        transform: scale(1) translate(-50%,-50%);
-        filter: blur(0px);
-        opacity: 1;
-    }
+.theme-panel input[type="color"] {
+    border: 1px solid #555;
+    height: 32px;
+    width: 40px;
+    border-radius: 4px;
+    background: #191927;
+    cursor: pointer;
+    margin: 0 3px;
+}
+.theme-panel button {
+    margin-top: 3px;
+    margin-bottom: 3px;
+    font-size: 1em;
+    border-radius: 5px;
+}
+#open-theme-btn {
+    background: #222 !important;
+    color: #ffd600 !important;
+    font-weight: bold;
+    font-size: 1em;
+    border-radius: 6px;
+    position: fixed;
+    top: 15px;
+    right: 12px;
+    z-index: 150;
+    padding: 9px 16px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.25);
 }

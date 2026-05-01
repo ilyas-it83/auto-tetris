@@ -22,7 +22,9 @@ class Renderer {
     }
 
     drawGrid() {
-        this.gameCtx.fillStyle = '#000';
+        const theme = window.TetrisTheme ? window.TetrisTheme.currentTheme() : null;
+        const boardBg = theme && theme.boardBg ? theme.boardBg : '#000';
+        this.gameCtx.fillStyle = boardBg;
         this.gameCtx.fillRect(0, 0, this.gameCanvas.width, this.gameCanvas.height);
         for (let row = 0; row < this.game.rows; row++) {
             for (let col = 0; col < this.game.cols; col++) {
@@ -41,11 +43,19 @@ class Renderer {
         this.drawIncomingGarbageBar();
         this.drawOutgoingGarbageBar();
         this.drawGarbageNotifications();
+        // Draw board border if theme
+        if (theme && theme.boardFg) {
+            this.gameCtx.strokeStyle = theme.boardFg;
+            this.gameCtx.lineWidth = 3;
+            this.gameCtx.strokeRect(0, 0, this.gameCanvas.width, this.gameCanvas.height);
+        }
     }
 
     drawPiece() {
         if (!this.game.currentPiece) return;
+        const theme = window.TetrisTheme ? window.TetrisTheme.currentTheme() : null;
         const piece = this.game.currentPiece;
+        const pieceColor = theme && theme.pieces && theme.pieces[piece.type] ? theme.pieces[piece.type] : piece.color;
         for (let row = 0; row < piece.shape.length; row++) {
             for (let col = 0; col < piece.shape[row].length; col++) {
                 if (piece.shape[row][col]) {
@@ -53,7 +63,7 @@ class Renderer {
                         this.gameCtx,
                         piece.x + col,
                         piece.y + row,
-                        piece.color
+                        pieceColor
                     );
                 }
             }
@@ -62,7 +72,9 @@ class Renderer {
 
     drawGhost() {
         if (!this.game.currentPiece) return;
+        const theme = window.TetrisTheme ? window.TetrisTheme.currentTheme() : null;
         const piece = this.game.currentPiece;
+        const pieceColor = theme && theme.pieces && theme.pieces[piece.type] ? theme.pieces[piece.type] : piece.color;
         let ghostY = piece.y;
         while (!this.game.collision(0, ghostY - piece.y + 1)) {
             ghostY++;
@@ -75,7 +87,7 @@ class Renderer {
                         this.gameCtx,
                         piece.x + col,
                         ghostY + row,
-                        piece.color
+                        pieceColor
                     );
                 }
             }
@@ -83,62 +95,35 @@ class Renderer {
         this.gameCtx.globalAlpha = 1.0;
     }
 
-    renderGarbageRise() {
-        // ... Placeholder for existing garbage rise animation ...
-    }
-
-    drawIncomingGarbageBar() {
-        // ... Placeholder ...
-    }
-
-    drawOutgoingGarbageBar() {
-        // ... Placeholder ...
-    }
-
-    drawGarbageNotifications() {
-        // ... Placeholder ...
-    }
-
-    // Add combo visual feedback
-    drawComboEffect() {
-        if (!this.game) return;
-        const comboDiv = document.getElementById('combo-effect');
-        if (!comboDiv) return;
-        if (this.game.comboEffectTimer > 0 && this.game.comboMilestone && this.game.comboCounter > 1) {
-            let msg = '';
-            let color = '#ffd700';
-            if (this.game.comboCounter === 2) { msg = 'Double Combo!'; color = '#27ffae'; }
-            else if (this.game.comboCounter === 3) { msg = 'Triple Combo!'; color = '#00ceff'; }
-            else if (this.game.comboCounter > 3) { msg = this.game.comboCounter + ' Combo!'; color = '#fffd73'; }
-            else { msg = 'Combo!'; }
-            comboDiv.textContent = msg;
-            comboDiv.style.color = color;
-            comboDiv.style.display = 'block';
-            comboDiv.style.opacity = Math.max(0, this.game.comboEffectTimer / 42);
-        } else if (this.game.comboEffectTimer > 0 && this.game.comboBreak) {
-            comboDiv.textContent = 'Combo Break!';
-            comboDiv.style.color = '#ff4422';
-            comboDiv.style.display = 'block';
-            comboDiv.style.opacity = Math.max(0, this.game.comboEffectTimer / 32);
-        } else {
-            comboDiv.style.display = 'none';
+    drawNext() {
+        const theme = window.TetrisTheme ? window.TetrisTheme.currentTheme() : null;
+        this.nextCtx.fillStyle = theme && theme.previewBg ? theme.previewBg : '#000';
+        this.nextCtx.clearRect(0, 0, this.nextCanvas.width, this.nextCanvas.height);
+        this.nextCtx.fillRect(0, 0, this.nextCanvas.width, this.nextCanvas.height);
+        if (this.game.nextPiece) {
+            const piece = this.game.nextPiece;
+            const pieceColor = theme && theme.pieces && theme.pieces[piece.type] ? theme.pieces[piece.type] : piece.color;
+            for (let row = 0; row < piece.shape.length; row++) {
+                for (let col = 0; col < piece.shape[row].length; col++) {
+                    if (piece.shape[row][col]) {
+                        this.drawBlock(this.nextCtx,
+                            col + 3, row + 3, pieceColor, 20);
+                    }
+                }
+            }
+        }
+        // Draw border if theme
+        if (theme && theme.boardFg) {
+            this.nextCtx.strokeStyle = theme.boardFg;
+            this.nextCtx.lineWidth = 2;
+            this.nextCtx.strokeRect(0, 0, this.nextCanvas.width, this.nextCanvas.height);
         }
     }
 
-    drawComboBox() {
-        // Updated by main.js with right value, nothing to do here (DOM update)
+    renderGarbageRise() {
+       // ... unchanged
     }
-
-    updateUI() {
-        // Redraw primary game view
-        this.drawGrid();
-        this.drawGhost();
-        this.drawPiece();
-        // Draw combo effects over game
-        this.drawComboEffect();
-    }
-
-    updateNext() {
-        // ... existing ...
-    }
+    drawIncomingGarbageBar() { /* unchanged */ }
+    drawOutgoingGarbageBar() { /* unchanged */ }
+    drawGarbageNotifications() { /* unchanged */ }
 }
