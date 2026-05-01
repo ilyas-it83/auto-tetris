@@ -11,7 +11,9 @@ class TetrisGame {
         this.level = 1;
         this.gameOver = false;
         this.paused = false;
-        
+        this.softDropping = false;
+        this.hardDropFlashTime = 0;
+
         this.pieces = {
             I: { shape: [[1, 1, 1, 1]], color: '#00ffff' },
             O: { shape: [[1, 1], [1, 1]], color: '#ffff00' },
@@ -36,6 +38,8 @@ class TetrisGame {
         this.level = 1;
         this.gameOver = false;
         this.paused = false;
+        this.softDropping = false;
+        this.hardDropFlashTime = 0;
     }
 
     spawnPiece() {
@@ -113,8 +117,23 @@ class TetrisGame {
     }
 
     hardDrop() {
-        while (this.move(0, 1)) {}
+        let cellsDropped = 0;
+        while (this.move(0, 1)) {
+            cellsDropped++;
+        }
+        this.score += cellsDropped * 2;
+        this.hardDropFlashTime = Date.now();
         this.lock();
+    }
+
+    softDrop() {
+        if (this.gameOver || this.paused || !this.currentPiece) return false;
+        if (this.move(0, 1)) {
+            this.score += 1;
+            return true;
+        }
+        this.lock();
+        return false;
     }
 
     lock() {
