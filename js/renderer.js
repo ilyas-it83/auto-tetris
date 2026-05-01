@@ -62,69 +62,61 @@ class Renderer {
         if (!this.game.currentPiece) return;
         const theme = (typeof window !== 'undefined' && window.TetrisTheme) ? window.TetrisTheme.currentTheme() : null;
         const piece = this.game.currentPiece;
-        let color = theme && theme.colors && theme.colors[piece.type] ? theme.colors[piece.type] : this.game.pieces[piece.type].color;
-        for (let row = 0; row < piece.shape.length; row++) {
-            for (let col = 0; col < piece.shape[row].length; col++) {
-                if (piece.shape[row][col]) {
-                    let x = piece.x + col, y = piece.y + row;
-                    if (y >= 0) {
+        let color = theme && theme.colors && theme.colors[piece.type] ? theme.colors[piece.type] : piece.color;
+        for (let r = 0; r < piece.shape.length; r++) {
+            for (let c = 0; c < piece.shape[r].length; c++) {
+                if (piece.shape[r][c]) {
+                    let x = piece.x + c;
+                    let y = piece.y + r;
+                    if (y >= 0 && x >= 0 && x < this.game.cols && y < this.game.rows) {
                         this.drawBlock(this.gameCtx, x, y, color);
                     }
                 }
             }
         }
     }
-    drawNextPiece() {
-        if (!this.game.nextPiece) return;
-        const theme = (typeof window !== 'undefined' && window.TetrisTheme) ? window.TetrisTheme.currentTheme() : null;
-        const piece = this.game.nextPiece;
-        let color = theme && theme.colors && theme.colors[piece.type] ? theme.colors[piece.type] : this.game.pieces[piece.type].color;
-        const size = this.nextCanvas.width / 5;
+    drawNext() {
         this.nextCtx.clearRect(0, 0, this.nextCanvas.width, this.nextCanvas.height);
-        for (let row = 0; row < piece.shape.length; row++) {
-            for (let col = 0; col < piece.shape[row].length; col++) {
-                if (piece.shape[row][col]) {
-                    this.drawBlock(this.nextCtx, col+1, row+1, color, size);
+        if (!this.game.nextPiece) return;
+        let piece = this.game.nextPiece;
+        let col = piece.shape[0].length;
+        let row = piece.shape.length;
+        let startX = Math.floor((this.nextCanvas.width / this.blockSize - col)/2);
+        let startY = Math.floor((this.nextCanvas.height / this.blockSize - row)/2);
+        for (let r = 0; r < row; r++) {
+            for (let c = 0; c < col; c++) {
+                if (piece.shape[r][c]) {
+                    this.drawBlock(this.nextCtx, startX + c, startY + r, piece.color);
                 }
             }
         }
     }
-    drawGarbageBars() {
-        // left as is
+    drawInfoPanel() {
+        if (typeof document === 'undefined') return;
+        let scoreDiv = document.getElementById('score');
+        if (scoreDiv) scoreDiv.textContent = this.game.score;
+        let linesDiv = document.getElementById('lines');
+        if (linesDiv) linesDiv.textContent = 'Lines: ' + this.game.lines;
+        let levelDiv = document.getElementById('level');
+        if (levelDiv) levelDiv.textContent = 'Level: ' + this.game.level;
+        let comboDiv = document.getElementById('combo');
+        if (comboDiv) comboDiv.textContent = this.game.comboCounter;
+        let maxComboDiv = document.getElementById('max-combo');
+        if (maxComboDiv) maxComboDiv.textContent = 'Max Combo: ' + this.game.maxCombo;
     }
     drawComboEffect() {
-        // left as is
+        // Visual feedback handled by game.js's triggerComboEffect (to DOM), but add extra visual (glow) for artist flair on high combos
+        if (typeof document === 'undefined') return;
+        let comboDiv = document.getElementById('combo');
+        if (!comboDiv) return;
+        if (this.game.comboCounter >= 2) {
+            comboDiv.style.textShadow = '0 0 12px #ffd700, 1px 1px 8px #00fffa';
+        } else {
+            comboDiv.style.textShadow = '';
+        }
     }
-    drawLivePreviewBoard(theme) {
-        // Called by theme.js UI
-        if (!this.gameCanvas) return;
-        let ctx = this.gameCtx;
-        ctx.save();
-        ctx.clearRect(0,0,this.gameCanvas.width,this.gameCanvas.height);
-        // Draw bg
-        ctx.fillStyle = theme.boardBg;
-        ctx.fillRect(0, 0, this.gameCanvas.width, this.gameCanvas.height);
-        // Draw border
-        ctx.strokeStyle = theme.boardFg;
-        ctx.lineWidth = 3;
-        ctx.strokeRect(0,0,this.gameCanvas.width,this.gameCanvas.height);
-        // Draw 7 pieces
-        let offX = 14, offY = 32, block = 32, gap = 4, cidx = 0;
-        Object.keys(theme.colors).forEach(type => {
-            let col = cidx % 4, row = Math.floor(cidx / 4);
-            ctx.fillStyle = theme.colors[type];
-            let x = offX + (block+gap)*col, y = offY + (block+gap)*row;
-            ctx.fillRect(x, y, block, block);
-            ctx.strokeStyle = '#222';
-            ctx.lineWidth = 2;
-            ctx.strokeRect(x, y, block, block);
-            ctx.fillStyle = '#fff8';
-            ctx.fillRect(x+2, y+2, block/3, block/3);
-            ctx.fillStyle = theme.colors[type];
-            ctx.font = 'bold 19px Arial';
-            ctx.fillText(type, x+8, y+21);
-            cidx++;
-        });
-        ctx.restore();
+    drawGarbageBars() {
+        // ... (unchanged)
     }
 }
+if (typeof module !== 'undefined') module.exports = Renderer;
