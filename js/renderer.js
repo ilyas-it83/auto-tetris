@@ -8,7 +8,7 @@ class Renderer {
         this.game = game;
         this.blockSize = game.blockSize;
         this.garbageAnimY = null;
-        this.comboEffectShowTimer = 0; // For visual combo feedback
+        this.comboEffectShowTimer = 0;
     }
 
     drawBlock(ctx, x, y, color, size = this.blockSize) {
@@ -24,12 +24,10 @@ class Renderer {
     drawGrid() {
         this.gameCtx.fillStyle = '#000';
         this.gameCtx.fillRect(0, 0, this.gameCanvas.width, this.gameCanvas.height);
-        // Draw grid
         for (let row = 0; row < this.game.rows; row++) {
             for (let col = 0; col < this.game.cols; col++) {
                 if (this.game.grid[row][col]) {
                     if (this.game.grid[row][col] === 'garbage') {
-                        // Draw garbage block
                         this.drawBlock(this.gameCtx, col, row, '#990000');
                     } else {
                         this.drawBlock(this.gameCtx, col, row, this.game.grid[row][col]);
@@ -37,7 +35,6 @@ class Renderer {
                 }
             }
         }
-        // Draw garbage rising animation
         if (this.game.garbageRisingEvent) {
             this.renderGarbageRise();
         }
@@ -86,42 +83,68 @@ class Renderer {
         this.gameCtx.globalAlpha = 1.0;
     }
 
-    // --- Combo Effect ---
-    displayComboEffect() {
-        const combo = this.game.comboCounter;
-        const lastCombo = this.game.lastComboWas;
-        const effectType = this.game.comboEffectType;
-        const effectTimer = this.game.comboEffectTimer;
-        let gameContainer = null;
-        let effectDiv = null;
-        if (typeof document !== 'undefined' && document.getElementById('game-canvas')) {
-            gameContainer = document.getElementById('game-canvas').parentNode;
-            effectDiv = document.getElementById('combo-effect');
+    renderGarbageRise() {
+        // Draw rising garbage animation
+        let animY = (this.game.visualGarbageRisingLines || 0) * this.blockSize * (this.game.maxGarbageAnimTime - this.game.garbageAnimTime) / this.game.maxGarbageAnimTime;
+        for (let i = 0; i < (this.game.visualGarbageRisingLines || 0); i++) {
+            let y = this.gameCanvas.height - (i + 1) * this.blockSize + animY;
+            this.gameCtx.globalAlpha = 0.6;
+            this.gameCtx.fillStyle = '#990000';
+            this.gameCtx.fillRect(0, y, this.gameCanvas.width, this.blockSize);
+            this.gameCtx.globalAlpha = 1.0;
         }
-        if (!effectDiv) return;
-        if (effectType === 'combo' && effectTimer > 0 && lastCombo > 0) {
-            effectDiv.style.display = 'block';
-            effectDiv.innerHTML =
-                `<span style='color:#ffd700;'>COMBO <span style='color:#00ffa0;'>${lastCombo}</span>!</span>`;
-            effectDiv.style.textShadow = '0 0 18px #fff700, 2px 2px 12px #333';
-            if (lastCombo === 1) effectDiv.innerHTML += ' <span style="font-size:0.65em;color:#fff">+50</span>';
-            else if (lastCombo === 2) effectDiv.innerHTML += ' <span style="font-size:0.65em;color:#fff">+100</span>';
-            else if (lastCombo >= 3) effectDiv.innerHTML += ' <span style="font-size:0.65em;color:#fff">+150</span>';
-        } else if (effectType === 'break' && effectTimer > 0) {
-            effectDiv.style.display = 'block';
-            effectDiv.innerHTML = '<span style="color:#ff7070">Combo Broken!</span>';
-            effectDiv.style.textShadow = '0 0 16px #bc4848, 2px 2px 12px #222';
-        } else {
-            effectDiv.style.display = 'none';
+    }
+
+    drawIncomingGarbageBar() {
+        // Draw incoming garbage bar (left of board)
+        if ((this.game.visualIncomingGarbage || 0) > 0) {
+            let barHeight = Math.min(this.game.visualIncomingGarbage, 10) * 16;
+            this.gameCtx.save();
+            this.gameCtx.fillStyle = '#f00';
+            this.gameCtx.globalAlpha = 0.7;
+            this.gameCtx.fillRect(-20, this.gameCanvas.height - barHeight, 16, barHeight);
+            this.gameCtx.restore();
         }
+    }
+
+    drawOutgoingGarbageBar() {
+        // Draw outgoing garbage bar (right of board)
+        if ((this.game.visualGarbageBar || 0) > 0) {
+            let barHeight = Math.min(this.game.visualGarbageBar, 10) * 16;
+            this.gameCtx.save();
+            this.gameCtx.fillStyle = '#ff0';
+            this.gameCtx.globalAlpha = 0.6;
+            this.gameCtx.fillRect(this.gameCanvas.width + 4, this.gameCanvas.height - barHeight, 16, barHeight);
+            this.gameCtx.restore();
+        }
+    }
+
+    drawGarbageNotifications() {
+        if (this.game.garbageNotification && this.game.garbageNotification.timer > 0) {
+            let y = 40;
+            this.gameCtx.save();
+            this.gameCtx.font = 'bold 22px Arial';
+            this.gameCtx.textAlign = 'center';
+            this.gameCtx.globalAlpha = 0.85;
+            if (this.game.garbageNotification.sent > 0) {
+                this.gameCtx.fillStyle = '#ff0';
+                this.gameCtx.fillText(`Sent ${this.game.garbageNotification.sent} Garbage!`, this.gameCanvas.width / 2, y);
+            }
+            if (this.game.garbageNotification.received > 0) {
+                this.gameCtx.fillStyle = '#f00';
+                this.gameCtx.fillText(`Received ${this.game.garbageNotification.received} Garbage!`, this.gameCanvas.width / 2, y + 28);
+            }
+            this.gameCtx.restore();
+        }
+    }
+
+    draw() {
+        this.drawGrid();
+        this.drawPiece();
+        this.drawGhost();
+        // ... draw other UI elements
     }
 }
 
-if (typeof window !== 'undefined') {
-    window.Renderer = Renderer;
-}
-if (typeof module !== 'undefined' && module.exports) {
-    module.exports = {
-        Renderer
-    };
-}
+if (typeof window !== 'undefined') window.Renderer = Renderer;
+if (typeof module !== 'undefined') module.exports = Renderer;
