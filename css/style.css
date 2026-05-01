@@ -33,6 +33,7 @@ h1 {
     padding: 10px;
     border-radius: 10px;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+    position: relative;
 }
 #game-canvas {
     display: block;
@@ -46,13 +47,13 @@ h1 {
     flex-direction: column;
     gap: 20px;
 }
-.score-box, .next-box, .stats-box, .controls {
+.score-box, .next-box, .stats-box, .controls, .combo-box {
     background: rgba(0, 0, 0, 0.3);
     padding: 15px;
     border-radius: 10px;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
 }
-.score-box h3, .next-box h3, .stats-box h3 {
+.score-box h3, .next-box h3, .stats-box h3, .combo-box h3 {
     margin-bottom: 10px;
     font-size: 1.2em;
 }
@@ -101,7 +102,32 @@ button:disabled {
     cursor: not-allowed;
     transform: none;
 }
-/* Garbage bar */
 #game-canvas {
     position: relative;
+}
+.combo-box {
+    color: #ffd700;
+    font-size: 1.3em;
+}
+#combo {
+    font-size: 2em;
+    font-weight: bold;
+    color: #00ffa0;
+    text-shadow: 1px 1px 6px #222;
+}
+#max-combo {
+    color: #00ffa0;
+    font-size: 1em;
+}
+#combo-effect {
+    display: none;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 2.5em;
+    font-weight: bold;
+    pointer-events: none;
+    z-index: 30;
+    text-shadow: 0 0 8px #ffd700, 2px 2px 8px #222;
 }

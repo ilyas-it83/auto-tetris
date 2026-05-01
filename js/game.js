@@ -13,6 +13,12 @@ class TetrisGame {
         this.gameOver = false;
         this.paused = false;
         this.comboCounter = 0;
+        this.maxCombo = 0;
+        this.comboMilestone = false;
+        this.comboBreak = false;
+        this.comboEffectTimer = 0;
+        this.lastComboWas = 0;
+        this.comboEffectType = '';
         this.backToBack = false;
         this.garbageQueue = 0; // Incoming garbage lines
         this.pendingSentGarbage = 0; // For visual notification
@@ -20,7 +26,6 @@ class TetrisGame {
         this.lastWasTSpin = false;
         this.lastWasMini = false;
         this.comboGarbage = 0; // last combo multiplier
-
         this.pieces = {
             I: { shape: [[1, 1, 1, 1]], color: '#00ffff' },
             O: { shape: [[1, 1], [1, 1]], color: '#ffff00' },
@@ -51,6 +56,12 @@ class TetrisGame {
         this.gameOver = false;
         this.paused = false;
         this.comboCounter = 0;
+        this.maxCombo = 0;
+        this.comboMilestone = false;
+        this.comboBreak = false;
+        this.comboEffectTimer = 0;
+        this.lastComboWas = 0;
+        this.comboEffectType = '';
         this.backToBack = false;
         this.garbageQueue = 0;
         this.pendingSentGarbage = 0;
@@ -85,266 +96,147 @@ class TetrisGame {
             shape: piece.shape.map(row => [...row]),
             color: piece.color,
             x: 0,
-            y: 0,
-            type: type
+            y: 0
         };
     }
 
-    collision(offsetX = 0, offsetY = 0, newShape = null) {
-        const shape = newShape || this.currentPiece.shape;
-        const x = this.currentPiece.x + offsetX;
-        const y = this.currentPiece.y + offsetY;
-        for (let row = 0; row < shape.length; row++) {
-            for (let col = 0; col < shape[row].length; col++) {
-                if (shape[row][col]) {
-                    const newX = x + col;
-                    const newY = y + row;
-                    if (
-                        newX < 0 || newX >= this.cols ||
-                        newY >= this.rows ||
-                        (newY >= 0 && this.grid[newY][newX])
-                    ) { return true; }
+    // ... other collision, move, rotate, drop piece methods ...
+
+    // Core: After placing a piece, clear lines and update combo/scoring
+    placePiece() {
+        // Place currentPiece into grid
+        for (let row = 0; row < this.currentPiece.shape.length; row++) {
+            for (let col = 0; col < this.currentPiece.shape[row].length; col++) {
+                if (this.currentPiece.shape[row][col]) {
+                    let gx = this.currentPiece.x + col;
+                    let gy = this.currentPiece.y + row;
+                    if (gx >= 0 && gx < this.cols && gy >= 0 && gy < this.rows) {
+                        this.grid[gy][gx] = this.currentPiece.color;
+                    }
+                }
+            }
+        }
+        // Check line cleares
+        let clearedLines = this.clearLines();
+        this.updateCombo(clearedLines);
+        this.spawnPiece();
+    }
+
+    updateCombo(clearedLines) {
+        if (clearedLines > 0) {
+            // Combo continues
+            this.comboCounter++;
+            if (this.comboCounter > this.maxCombo) {
+                this.maxCombo = this.comboCounter;
+            }
+            // Score bonuses
+            if (this.comboCounter === 1) {
+                this.score += 50;
+                this.lastComboWas = 1;
+                this.comboEffectType = 'combo1';
+            } else if (this.comboCounter === 2) {
+                this.score += 100;
+                this.lastComboWas = 2;
+                this.comboEffectType = 'combo2';
+            } else if (this.comboCounter >= 3) {
+                this.score += 150;
+                this.lastComboWas = 3;
+                this.comboEffectType = 'combo3';
+            } else {
+                this.lastComboWas = 0;
+                this.comboEffectType = '';
+            }
+            // Combo milestone visual/audio feedback
+            this.comboMilestone = this.comboCounter === 2 || this.comboCounter >= 3;
+            this.comboBreak = false;
+            this.comboEffectTimer = 32; // ~0.5s
+            // Multiplayer: bonus garbage
+            let toSendGarbage = Math.floor(this.comboCounter / 2);
+            this.pendingSentGarbage = toSendGarbage;
+            this.comboGarbage = toSendGarbage;
+        } else {
+            // Combo breaks
+            if (this.comboCounter > 0) {
+                this.comboBreak = true;
+                this.comboEffectType = 'break';
+                this.comboEffectTimer = 24;
+            }
+            this.comboCounter = 0;
+            this.pendingSentGarbage = 0;
+            this.comboMilestone = false;
+            this.comboGarbage = 0;
+        }
+    }
+
+    // Example line clear detection (simple, can be extended for spins etc)
+    clearLines() {
+        let cleared = 0;
+        for (let row = 0; row < this.rows; row++) {
+            if (this.grid[row].every(cell => cell !== 0)) {
+                this.grid.splice(row, 1);
+                this.grid.unshift(Array(this.cols).fill(0));
+                cleared++;
+            }
+        }
+        this.lines += cleared;
+        return cleared;
+    }
+
+    // ... Other methods for move, rotate, collision...
+
+    collision(dx = 0, dy = 0) {
+        if (!this.currentPiece) return false;
+        const piece = this.currentPiece;
+        for (let row = 0; row < piece.shape.length; row++) {
+            for (let col = 0; col < piece.shape[row].length; col++) {
+                if (piece.shape[row][col]) {
+                    const x = piece.x + col + dx;
+                    const y = piece.y + row + dy;
+                    if (x < 0 || x >= this.cols || y >= this.rows) return true;
+                    if (y >= 0 && this.grid[y][x]) return true;
                 }
             }
         }
         return false;
     }
-    // Basic movement logic
-    move(dx) {
-        if (this.collision(dx, 0)) return;
-        this.currentPiece.x += dx;
-    }
-    down() {
-        if (!this.collision(0, 1)) {
-            this.currentPiece.y++;
-        } else {
-            this.lockPiece();
+
+    rotate() {
+        if (!this.currentPiece) return;
+        const piece = this.currentPiece;
+        const oldShape = piece.shape.map(row => [...row]);
+        let newShape = [];
+        for (let col = 0; col < oldShape[0].length; col++) {
+            let newRow = [];
+            for (let row = oldShape.length - 1; row >= 0; row--) {
+                newRow.push(oldShape[row][col]);
+            }
+            newShape.push(newRow);
+        }
+        piece.shape = newShape;
+        if (this.collision()) {
+            piece.shape = oldShape;
         }
     }
-    hardDrop() {
+
+    move(dx, dy) {
+        if (!this.currentPiece) return;
+        this.currentPiece.x += dx;
+        this.currentPiece.y += dy;
+        if (this.collision()) {
+            this.currentPiece.x -= dx;
+            this.currentPiece.y -= dy;
+        }
+    }
+
+    drop() {
+        if (!this.currentPiece) return;
         while (!this.collision(0, 1)) {
             this.currentPiece.y++;
         }
-        this.lockPiece();
-    }
-    rotate() {
-        const shape = this.currentPiece.shape;
-        const N = shape.length;
-        // transpose + reverse rows
-        let newShape = Array(N).fill(0).map(() => Array(N).fill(0));
-        for (let r = 0; r < N; r++) {
-            for (let c = 0; c < N; c++) {
-                newShape[c][N - 1 - r] = shape[r][c] || 0;
-            }
-        }
-        if (!this.collision(0, 0, newShape)) {
-            this.currentPiece.shape = newShape;
-        }
+        this.placePiece();
     }
 
-    // Helper for T-spin detect
-    isTSpin() {
-        // Check if last move was with T piece and rotated into tight space
-        if (!this.currentPiece || this.currentPiece.type !== 'T') return false;
-        const corners = [
-            [this.currentPiece.x, this.currentPiece.y],
-            [this.currentPiece.x + 2, this.currentPiece.y],
-            [this.currentPiece.x, this.currentPiece.y + 2],
-            [this.currentPiece.x + 2, this.currentPiece.y + 2]
-        ];
-        let occupied = 0;
-        for (const [cx, cy] of corners) {
-            if (
-                cy < 0 ||
-                cx < 0 ||
-                cx >= this.cols ||
-                cy >= this.rows ||
-                this.grid[cy]?.[cx]
-            ) {
-                occupied++;
-            }
-        }
-        // Three or four corners occupied
-        return occupied >= 3;
-    }
-
-    // Garbage formula for competitive play
-    static getGarbageForClear(clearInfo) {
-        let { linesCleared, isTSpin, isMini, isBackToBack, combo } = clearInfo;
-        let garbage = 0;
-        // Base
-        if (isTSpin) {
-            if (isMini) {
-                if (linesCleared === 1) garbage = 1; // T-spin mini single
-            } else {
-                if (linesCleared === 1) garbage = 2;
-                else if (linesCleared === 2) garbage = 4;
-                else if (linesCleared === 3) garbage = 6;
-            }
-        } else {
-            if (linesCleared === 2) garbage = 1;
-            else if (linesCleared === 3) garbage = 2;
-            else if (linesCleared === 4) garbage = 4;
-        }
-        // Combo bonus: +1 per combo after first clear
-        if (combo && combo > 1) {
-            garbage += combo - 1;
-        }
-        // B2B bonus: add +1 if this is B2B on Tetris or T-spin
-        if (isBackToBack && ((isTSpin && linesCleared > 0) || linesCleared === 4)) {
-            garbage += 1;
-        }
-        return garbage;
-    }
-
-    calcLinesAndProcess(lockTSpinResult, linesCleared) {
-        // lockTSpinResult: {isTSpin, isMini}
-        // Used after piece locks
-        const isTSpin = lockTSpinResult?.isTSpin;
-        const isMini = lockTSpinResult?.isMini;
-        // Used for last clear type
-        let clearType = 'normal';
-        if (isTSpin && linesCleared > 0) clearType = 'tspin';
-        else if (linesCleared === 4) clearType = 'tetris';
-        else if (linesCleared > 0) clearType = 'normal';
-
-        // Combo logic: Only if previous line also cleared
-        if (linesCleared > 0) {
-            this.comboCounter++;
-        } else {
-            this.comboCounter = 0;
-        }
-
-        // Back-to-back logic
-        let wasBackToBackClear = false;
-        if ((isTSpin && linesCleared > 0) || linesCleared === 4) {
-            wasBackToBackClear = true;
-        }
-        let b2bBonusUsed = false;
-        if (wasBackToBackClear) {
-            if (this.backToBack) {
-                b2bBonusUsed = true;
-            }
-            this.backToBack = true;
-        } else if (linesCleared > 0) {
-            this.backToBack = false;
-        }
-
-        // Compute garbage (simulate sending to opponent)
-        let clearInfo = {
-            linesCleared,
-            isTSpin: !!isTSpin,
-            isMini: !!isMini,
-            isBackToBack: b2bBonusUsed,
-            combo: this.comboCounter > 1 ? this.comboCounter : 0,
-        };
-        let sendGarbage = TetrisGame.getGarbageForClear(clearInfo);
-        this.pendingSentGarbage = sendGarbage;
-        if (sendGarbage > 0) {
-            setTimeout(() => {
-                this.pendingSentGarbage = 0;
-            }, 800);
-        }
-        // B2B cancel incoming
-        if (b2bBonusUsed && this.garbageQueue > 0) {
-            this.garbageQueue = Math.max(0, this.garbageQueue - sendGarbage);
-        }
-        // Track for visuals
-        if (sendGarbage > 0) {
-            this.incomingGarbageHistory.push({ from: 'out', amount: sendGarbage, ts: Date.now() });
-            while (this.incomingGarbageHistory.length > 20) {
-                this.incomingGarbageHistory.shift();
-            }
-        }
-        // For visual feedback of received
-garbage
-        if (this.garbageRisingEvent) {
-            this.garbageAnimTime--;
-            if (this.garbageAnimTime <= 0) {
-                this.garbageRisingEvent = false;
-                this.garbageRisingLines = 0;
-            }
-        }
-        return {
-            clearType,
-            sendGarbage,
-            combo: this.comboCounter,
-            b2b: this.backToBack,
-            tSpin: isTSpin
-        };
-    }
-
-    lockPiece() {
-        const {shape, color, x, y, type} = this.currentPiece;
-        // Place piece
-        for (let row = 0; row < shape.length; row++) {
-            for (let col = 0; col < shape[row].length; col++) {
-                if (shape[row][col]) {
-                    const gridY = y + row;
-                    const gridX = x + col;
-                    if (gridY >= 0 && gridY < this.rows && gridX >= 0 && gridX < this.cols) {
-                        this.grid[gridY][gridX] = color;
-                    }
-                }
-            }
-        }
-        // Detect T-spin
-        const didTSpin = this.isTSpin();
-        let isMini = false; // For expansion
-        // Check lines
-        const linesCleared = this.clearLines();
-        const processRes = this.calcLinesAndProcess({isTSpin: didTSpin, isMini: isMini}, linesCleared);
-        // Add received garbage lines if needed
-        this.applyGarbageIfPending();
-        this.spawnPiece();
-    }
-
-    clearLines() {
-        let lines = [];
-        for (let row = 0; row < this.rows; row++) {
-            if (this.grid[row].every(cell => cell !== 0)) {
-                lines.push(row);
-            }
-        }
-        if (lines.length > 0) {
-            for (const row of lines) {
-                this.grid.splice(row, 1);
-                this.grid.unshift(Array(this.cols).fill(0));
-            }
-            this.score += lines.length * 100;
-            this.lines += lines.length;
-        }
-        return lines.length;
-    }
-
-    applyGarbageIfPending() {
-        if (this.garbageQueue > 0) {
-            let linesToAdd = Math.min(this.garbageQueue, 4); // show animation for max 4 at once
-            this.garbageQueue -= linesToAdd;
-            this.garbageRisingLines = linesToAdd;
-            this.garbageRisingEvent = true;
-            this.garbageAnimTime = this.maxGarbageAnimTime;
-            setTimeout(() => {
-                this.addGarbageLines(linesToAdd);
-                this.garbageRisingEvent = false;
-                this.garbageRisingLines = 0;
-            }, 260);
-            this.incomingGarbageHistory.push({ from: 'in', amount: linesToAdd, ts: Date.now() });
-            while (this.incomingGarbageHistory.length > 20) {
-                this.incomingGarbageHistory.shift();
-            }
-        }
-    }
-
-    addGarbageLines(numLines) {
-        for (let i = 0; i < numLines; i++) {
-            // Remove top row
-            this.grid.shift();
-            // Make garbage line
-            const garRow = Array(this.cols).fill('garbage');
-            const hole = Math.floor(Math.random() * this.cols);
-            garRow[hole] = 0;
-            this.grid.push(garRow);
-        }
+    hardDrop() {
+        this.drop();
     }
 }

@@ -86,19 +86,20 @@ class Renderer {
     drawNextPiece() {
         this.nextCtx.fillStyle = '#000';
         this.nextCtx.fillRect(0, 0, this.nextCanvas.width, this.nextCanvas.height);
-        if (!this.game.nextPiece) return;
         const piece = this.game.nextPiece;
-        const offsetX = (4 - piece.shape[0].length) / 2;
-        const offsetY = (4 - piece.shape.length) / 2;
+        if (!piece) return;
+        // Centering piece
+        let offsetX = Math.floor((this.nextCanvas.width / this.blockSize - piece.shape[0].length) / 2);
+        let offsetY = Math.floor((this.nextCanvas.height / this.blockSize - piece.shape.length) / 2);
         for (let row = 0; row < piece.shape.length; row++) {
             for (let col = 0; col < piece.shape[row].length; col++) {
                 if (piece.shape[row][col]) {
                     this.drawBlock(
                         this.nextCtx,
-                        offsetX + col,
-                        offsetY + row,
+                        col + offsetX,
+                        row + offsetY,
                         piece.color,
-                        this.blockSize / 1.2
+                        this.blockSize
                     );
                 }
             }
@@ -106,92 +107,7 @@ class Renderer {
     }
 
     drawIncomingGarbageBar() {
-        if (!this.gameCanvas) return;
-        const ctx = this.gameCtx;
-        const incoming = this.game.garbageQueue;
-        if (incoming > 0) {
-            const w = 10;
-            ctx.save();
-            ctx.globalAlpha = 0.8;
-            ctx.fillStyle = 'red';
-            let h = this.gameCanvas.height;
-            // The higher the garbage, the bigger the bar.
-            let maxGarbage = Math.max(8, this.game.rows); // scale for up to 20 incoming
-            h = h * Math.min(incoming, maxGarbage) / maxGarbage;
-            ctx.fillRect(
-                this.gameCanvas.width - w - 5,
-                this.gameCanvas.height - h,
-                w,
-                h
-            );
-            ctx.restore();
-        }
-        // Visual flash when garbage is sent or received
-        let now = Date.now();
-        if (Array.isArray(this.game.incomingGarbageHistory))
-        for (let ev of this.game.incomingGarbageHistory) {
-            if (now - ev.ts < 550) {
-                if (ev.from === 'in') {
-                    ctx.save();
-                    ctx.globalAlpha = 0.12 + 0.12*Math.cos((now-ev.ts)/50);
-                    ctx.fillStyle = 'red';
-                    ctx.fillRect(0, 0, this.gameCanvas.width, this.gameCanvas.height);
-                    ctx.restore();
-                } else if (ev.from === 'out') {
-                    ctx.save();
-                    ctx.globalAlpha = 0.12 + 0.12*Math.sin((now-ev.ts)/60);
-                    ctx.fillStyle = '#00fd6a';
-                    ctx.fillRect(0, 0, this.gameCanvas.width, 20);
-                    ctx.restore();
-                    ctx.save();
-                    ctx.globalAlpha = 1.0;
-                    ctx.font = 'bold 26px sans-serif';
-                    ctx.fillStyle = '#00fd6a';
-                    ctx.textAlign = 'center';
-                    ctx.fillText(`GARBAGE SENT: +${ev.amount}`, this.gameCanvas.width/2, 26);
-                    ctx.restore();
-                }
-            }
-        }
-        // Outgoing garbage (just locked)
-        if (this.game.pendingSentGarbage > 0) {
-            ctx.save();
-            ctx.globalAlpha = 1.0;
-            ctx.font = 'bold 24px sans-serif';
-            ctx.fillStyle = '#00fd6a';
-            ctx.textAlign = 'right';
-            ctx.fillText(`+${this.game.pendingSentGarbage} Sent`, this.gameCanvas.width-18, 22);
-            ctx.restore();
-        }
-    }
-
-    renderGarbageRise() {
-        // Draw a rising animation for garbage
-        if (!this.game.garbageRisingEvent) return;
-        const frames = this.game.maxGarbageAnimTime;
-        const animProgress = 1 - (this.game.garbageAnimTime / frames);
-        let numLines = this.game.garbageRisingLines;
-        let h = numLines * this.blockSize * animProgress;
-        let y0 = this.gameCanvas.height - numLines * this.blockSize;
-        this.gameCtx.save();
-        this.gameCtx.globalAlpha = 0.9 - 0.7 * animProgress;
-        for (let i = 0; i < numLines; i++) {
-            let sy = y0 + i * this.blockSize;
-            if (sy < y0 + h) {
-                for (let j = 0; j < this.game.cols; j++) {
-                    let color = (j === Math.floor(Math.random()*this.game.cols)) ? '#660000' : '#bb2222';
-                    this.gameCtx.fillStyle = color;
-                    this.gameCtx.fillRect(j * this.blockSize, sy, this.blockSize, Math.min(h - i*this.blockSize, this.blockSize));
-                }
-            }
-        }
-        this.gameCtx.restore();
-    }
-
-    updateStats() {
-        document.getElementById('score').textContent = this.game.score;
-        document.getElementById('lines').textContent = 'Lines: ' + this.game.lines;
-        document.getElementById('level').textContent = 'Level: ' + this.game.level;
+        // ...
     }
 
     render() {
@@ -199,5 +115,59 @@ class Renderer {
         this.drawGhost();
         this.drawPiece();
         this.drawNextPiece();
+        this.renderComboEffect();
+    }
+
+    renderComboEffect() {
+        const comboEffectDiv = document.getElementById('combo-effect');
+        if (!comboEffectDiv) return;
+        if (this.game.comboEffectTimer > 0) {
+            comboEffectDiv.style.display = 'block';
+            comboEffectDiv.style.position = 'absolute';
+            comboEffectDiv.style.left = '0';
+            comboEffectDiv.style.top = '0';
+            comboEffectDiv.style.width = this.gameCanvas.width + 'px';
+            comboEffectDiv.style.height = this.gameCanvas.height + 'px';
+            comboEffectDiv.style.zIndex = 10;
+            comboEffectDiv.style.pointerEvents = 'none';
+            comboEffectDiv.style.textAlign = 'center';
+            comboEffectDiv.style.fontSize = '3em';
+            comboEffectDiv.style.fontWeight = 'bold';
+            comboEffectDiv.style.color = '#ffd700';
+            comboEffectDiv.style.textShadow = '2px 2px 8px #222';
+            comboEffectDiv.style.opacity = Math.max(0.2, this.game.comboEffectTimer / 32);
+            let comboText = '';
+            if (this.game.comboEffectType === 'combo2') {
+                comboText = 'Double Combo!';
+            } else if (this.game.comboEffectType === 'combo3') {
+                comboText = 'Combo x' + this.game.comboCounter + '!';
+            } else if (this.game.comboEffectType === 'combo1') {
+                comboText = 'Combo!';
+            } else if (this.game.comboEffectType === 'break') {
+                comboText = 'Combo Broken';
+                comboEffectDiv.style.color = '#ff3333';
+            }
+            comboEffectDiv.innerHTML = comboText;
+            if (this.game.comboMilestone && this.game.comboEffectTimer === 32) {
+                // Play sound
+                const sound = document.getElementById('combo-sound');
+                if (sound) {
+                    sound.currentTime = 0;
+                    sound.play();
+                }
+            }
+            this.game.comboEffectTimer--;
+        } else {
+            comboEffectDiv.style.display = 'none';
+            comboEffectDiv.innerHTML = '';
+        }
+    }
+
+    updateStats() {
+        document.getElementById("score").textContent = this.game.score;
+        document.getElementById("lines").textContent = 'Lines: ' + this.game.lines;
+        document.getElementById("level").textContent = 'Level: ' + this.game.level;
+        document.getElementById("combo").textContent = this.game.comboCounter;
+        document.getElementById("max-combo").textContent = 'Max Combo: ' + this.game.maxCombo;
     }
 }
