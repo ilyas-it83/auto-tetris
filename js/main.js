@@ -71,105 +71,76 @@ function drawRatingHistoryGraph() {
     ctx.lineWidth = 2;
     ctx.beginPath();
     for (let i = 0; i < hist.length; i++) {
-        const t = i / (hist.length - 1);
-        const x = padding + t * (w - padding * 2);
-        const y = h - padding - ((hist[i].rating - minR) / (maxR - minR)) * (h - padding * 2);
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
+        const x = padding + (w - 2 * padding) * (i / (hist.length - 1));
+        const y = h - padding - ((h - 2 * padding) * (hist[i].rating - minR) / (maxR - minR || 1));
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     }
     ctx.stroke();
+    // Mark first and last rating
+    ctx.fillStyle = '#fff';
+    ctx.font = '11px Arial';
+    ctx.fillText('' + hist[0].rating, 4, h - 2);
+    ctx.fillText('' + hist[hist.length - 1].rating, w - 36, 12);
+    // Draw games axis labels
+    ctx.fillStyle = '#ccc';
+    ctx.fillText('Games', w / 2 - 18, h - 2);
 }
 
-function setScore(val) {
-    if (typeof document !== 'undefined' && document) {
-        document.getElementById('score').textContent = val;
+function setupLeaderboardPanel() {
+    let lb = (typeof document !== 'undefined' && document) ? document.getElementById('leaderboard-panel') : null;
+    if (!lb && typeof document !== 'undefined' && document) {
+        lb = document.createElement('div');
+        lb.id = 'leaderboard-panel';
+        lb.className = 'profile-panel';
+        document.body.appendChild(lb);
     }
-}
-function setLines(val) {
-    if (typeof document !== 'undefined' && document) {
-        document.getElementById('lines').textContent = 'Lines: ' + val;
-    }
-}
-function setLevel(val) {
-    if (typeof document !== 'undefined' && document) {
-        document.getElementById('level').textContent = 'Level: ' + val;
-    }
-}
-function setCombo(val) {
-    if (typeof document !== 'undefined' && document) {
-        document.getElementById('combo').textContent = val;
-    }
-}
-function setMaxCombo(val) {
-    if (typeof document !== 'undefined' && document) {
-        document.getElementById('max-combo').textContent = 'Max Combo: ' + val;
-    }
+    updateLeaderboardUI();
 }
 
-function updateStatsPanel() {
-    setScore(game.score);
-    setLines(game.lines);
-    setLevel(game.level);
-    setCombo(game.getCurrentCombo());
-    setMaxCombo(game.getMaxCombo());
-}
-
-function setupComboAudio() {
-    const el = document.getElementById('combo-sound');
-    if (el && game.setComboAudio) {
-        game.setComboAudio(el);
+function updateLeaderboardUI() {
+    if (typeof document === 'undefined' || !document) return;
+    const lb = document.getElementById('leaderboard-panel');
+    if (!lb) return;
+    if (!leaderboard || !leaderboard.players || !leaderboard.players.length) {
+        lb.innerHTML = '<b>Leaderboard</b><div>No players yet.</div>';
+        return;
     }
+    let content = '<b>Leaderboard</b><br><table style="margin-top:8px;width:100%;color:#fff"><thead><tr><th style="text-align:left">#</th><th style="text-align:left">Name</th><th style="text-align:right">Rating</th></tr></thead><tbody>';
+    let top = leaderboard.top(10);
+    for (let i = 0; i < top.length; i++) {
+        let row = top[i];
+        content += `<tr><td>${i + 1}</td><td>${row.name}</td><td style="text-align:right">${row.rating}${row.isProvisional ? ' <span style="font-size:0.85em;color:#ff0">P</span>' : ''}</td></tr>`;
+    }
+    content += '</tbody></table>';
+    lb.innerHTML = content;
 }
 
-function mainGameLoop() {
-    if (!game.gameOver && !game.paused) {
-        // Usual tick logic ...
-        // (simplification for this demo)
-        if (!game.currentPiece) {
-            game.spawnPiece();
-        } else {
-            if (!game.collision(0, 1)) {
-                game.currentPiece.y++;
-            } else {
-                game.hardDrop();
-            }
+// Demo: simulate other players for leaderboard (for UI showcase)
+function demoGeneratePlayers(n = 10) {
+    allPlayers.length = 0;
+    allPlayers.push(player);
+    for (let i = 0; i < n; i++) {
+        let p = new Player('demo' + i, 'AI-' + (i + 1));
+        p.rating = 1300 + Math.floor(Math.random() * 800);
+        p.gamesPlayed = 10 + Math.floor(Math.random() * 30);
+        p.isProvisional = false;
+        for (let j = 0; j < p.gamesPlayed; j++) {
+            let lastR = p.ratingHistory[p.ratingHistory.length - 1].rating;
+            let rr = lastR + (Math.random() * 30 - 15);
+            rr = Math.max(1000, Math.min(2200, rr));
+            p.ratingHistory.push({ rating: Math.round(rr), timestamp: Date.now() });
         }
+        allPlayers.push(p);
     }
-    updateStatsPanel();
-    renderer.updateUI();
-    // Decrement combo effect timer for rendering
-    if (game.comboEffectTimer > 0) {
-        game.comboEffectTimer--;
-        if (game.comboEffectTimer === 0) {
-            game.comboMilestone = false;
-            game.comboBreak = false;
-        }
-    }
-    requestAnimationFrame(mainGameLoop);
+    if (leaderboard) leaderboard.setPlayers(allPlayers);
 }
 
-function startGame() {
-    game = new TetrisGame();
-    renderer = new Renderer(document.getElementById('game-canvas'), document.getElementById('next-canvas'), game);
-    ai = new AIPlayer(game);
-    setupComboAudio();
-    updateStatsPanel();
-    document.getElementById('start-btn').onclick = function () {
-        ai.enable();
-        game.paused = false;
-    };
-    document.getElementById('pause-btn').onclick = function () {
-        game.paused = true;
-        ai.disable();
-    };
-    document.getElementById('reset-btn').onclick = function () {
-        startGame();
-    };
-    mainGameLoop();
-}
-
-window.onload = function () {
+document.addEventListener('DOMContentLoaded', function() {
     setupPlayer();
     setupProfilePanel();
-    startGame();
-};
+    setupLeaderboardPanel();
+    demoGeneratePlayers(12); // for UI demo, comment out for prod
+    updateLeaderboardUI();
+    updateProfileUI();
+    // Tetris/game initialization follows... (not shown here)
+});

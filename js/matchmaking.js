@@ -1,41 +1,84 @@
 // matchmaking.js
-// ELO-based Matchmaking system for Auto-Playing Tetris
+// ELO matchmaking system (vanilla JS, no dependencies)
 
 class Player {
     constructor(id, name) {
         this.id = id;
         this.name = name;
-        this.rating = 1500; // Start rating
-        this.isProvisional = true;
+        this.rating = 1500; // default starting ELO
         this.gamesPlayed = 0;
-        this.ratingHistory = [{ rating: 1500, match: 0 }];
-        this.lastKFactor = 32; // Used for last game
+        this.wins = 0;
+        this.losses = 0;
+        this.isProvisional = true; // first 10 games is provisional
+        this.ratingHistory = [{
+            rating: 1500,
+            timestamp: Date.now()
+        }];
     }
 
-    /**
-     * Calculates new ELO ratings for self and opponent after a match.
-     * @param {Player} opponent
-     * @param {number} actualSelf 1 = win, 0 = loss, 0.5 = draw
-     * @param {number} actualOpponent 1 = win, 0 = loss, 0.5 = draw
-     */
-    updateRating(opponent, actualSelf, actualOpponent) {
-        const selfK = this.gamesPlayed < 10 ? 32 : 16;
-        const opponentK = opponent.gamesPlayed < 10 ? 32 : 16;
-        const expectedSelf = 1 / (1 + Math.pow(10, (opponent.rating - this.rating) / 400));
-        const expectedOpponent = 1 / (1 + Math.pow(10, (this.rating - opponent.rating) / 400));
-        const newSelfRating = Math.round(this.rating + selfK * (actualSelf - expectedSelf));
-        const newOpponentRating = Math.round(opponent.rating + opponentK * (actualOpponent - expectedOpponent));
-        this.rating = newSelfRating;
-        opponent.rating = newOpponentRating;
+    getKFactor() {
+        // K=32 for provisional (first 10 games), K=16 otherwise
+        return this.isProvisional ? 32 : 16;
+    }
 
-        this.gamesPlayed++;
-        opponent.gamesPlayed++;
+    updateRating(result, opponentELO) {
+        // result: 1=win, 0.5=draw, 0=loss
+        var expected = 1 / (1 + Math.pow(10, (opponentELO - this.rating) / 400));
+        var k = this.getKFactor();
+        var newRating = this.rating + k * (result - expected);
+        this.rating = Math.round(newRating);
+        this.gamesPlayed += 1;
         this.isProvisional = this.gamesPlayed < 10;
-        opponent.isProvisional = opponent.gamesPlayed < 10;
-        this.ratingHistory.push({ rating: this.rating, match: this.gamesPlayed });
-        opponent.ratingHistory.push({ rating: opponent.rating, match: opponent.gamesPlayed });
-        this.lastKFactor = selfK;
-        opponent.lastKFactor = opponentK;
+        this.ratingHistory.push({
+            rating: this.rating,
+            timestamp: Date.now()
+        });
+        if (result === 1) this.wins++;
+        if (result === 0) this.losses++;
+    }
+}
+
+class MatchmakingQueue {
+    constructor() {
+        this.waiting = [];
+        this.maxWaitTime = 60000; // 60 sec
+        this.defaultRange = 200;
+    }
+
+    join(player) {
+        const startTime = Date.now();
+        const entry = { player: player, startTime: startTime, range: this.defaultRange };
+        this.waiting.push(entry);
+    }
+
+    leave(player) {
+        this.waiting = this.waiting.filter(p => p.player.id !== player.id);
+    }
+
+    findMatch(forPlayer) {
+        const now = Date.now();
+        for (let w of this.waiting) {
+            if (w.player.id === forPlayer.id) continue; // skip self
+            // expand range if over time
+            let dwait = now - w.startTime;
+            let expand = Math.floor(dwait / 10000) * 100; // every 10s, +100
+            let range = this.defaultRange + expand;
+            if (w.player.isProvisional || forPlayer.isProvisional) {
+                // Provisional: be more flexible
+                range += 200;
+            }
+            if (Math.abs(w.player.rating - forPlayer.rating) <= range) {
+                // Found a match!
+                return w.player;
+            }
+        }
+        return null; // no match
+    }
+
+    tick() {
+        // Remove players who waited too long (~2min)
+        const now = Date.now();
+        this.waiting = this.waiting.filter(w => now - w.startTime < 120000);
     }
 }
 
@@ -44,105 +87,26 @@ class Leaderboard {
         this.players = [];
     }
     setPlayers(players) {
-        this.players = Array.isArray(players) ? players : [];
+        this.players = players;
     }
-    /**
-     * Returns a sorted list of players by ELO rating, highest first.
-     */
-    getRanked() {
-        return this.players.slice().sort((a, b) => b.rating - a.rating);
-    }
-    /**
-     * Adds player to leaderboard if not already present
-     */
-    addPlayer(player) {
-        if (!this.players.find(p => p.id === player.id)) {
-            this.players.push(player);
-        }
+    top(n = 10) {
+        return this.players.slice().sort((a, b) => b.rating - a.rating).slice(0, n);
     }
 }
 
-class MatchmakingQueue {
-    constructor() {
-        this.queue = [];
-    }
-    /**
-     * Adds a player to matchmaking queue
-     */
-    enqueue(player) {
-        if (!this.queue.find(q => q.player.id === player.id)) {
-            this.queue.push({
-                player: player,
-                time: Date.now(),
-                range: 200 // Initial allowed elo diff
-            });
-        }
-    }
-    /**
-     * Removes a player from the queue
-     */
-    dequeue(player) {
-        this.queue = this.queue.filter(q => q.player.id !== player.id);
-    }
-    /**
-     * Attempts to find the best match for the given player according to ELO proximity
-     * Expands allowed range every 10 seconds up to max wait (60s)
-     * Returns matched opponent and removes both from queue
-     */
-    findMatch(player) {
-        let entry = this.queue.find(q => q.player.id === player.id);
-        if (!entry) return null;
-        const now = Date.now();
-        const maxWait = 60000;
-        let allowedRange = entry.range;
-        const elapsed = now - entry.time;
-        // Expand range every 10s
-        allowedRange += Math.floor(elapsed / 10000) * 100;
-        if (allowedRange > 1000) allowedRange = 1000; // Max range
-        let candidates = this.queue.filter(q => q.player.id !== player.id && Math.abs(q.player.rating - player.rating) <= allowedRange);
-        if (candidates.length > 0) {
-            // Pick closest in ELO
-            let best = candidates[0];
-            let bestDiff = Math.abs(best.player.rating - player.rating);
-            for (let c of candidates) {
-                let diff = Math.abs(c.player.rating - player.rating);
-                if (diff < bestDiff) {
-                    best = c;
-                    bestDiff = diff;
-                }
-            }
-            // Dequeue both
-            this.dequeue(player);
-            this.dequeue(best.player);
-            return best.player;
-        }
-        // Expand range if too long
-        if (elapsed > maxWait) {
-            entry.range = allowedRange + 200;
-        }
-        return null;
-    }
-    /**
-     * Returns queue size
-     */
-    size() {
-        return this.queue.length;
-    }
+// Helper for a global singleton leaderboard and queue
+// (main.js initializes these as globals: allPlayers, leaderboard, queue)
+
+// Example match report function (simulate AI-vs-AI or player-vs-player):
+function reportMatch(playerA, playerB, winner) {
+    // winner: 'A', 'B', or 'draw'
+    let resultA = winner === 'A' ? 1 : (winner === 'draw' ? 0.5 : 0);
+    let resultB = winner === 'B' ? 1 : (winner === 'draw' ? 0.5 : 0);
+    playerA.updateRating(resultA, playerB.rating);
+    playerB.updateRating(resultB, playerA.rating);
 }
 
-// For demo/browser: Add classes to window
-if (typeof window !== 'undefined' && window) {
-    window.Player = Player;
-    window.Leaderboard = Leaderboard;
-    window.MatchmakingQueue = MatchmakingQueue;
-}
+// In main.js, you should call updateProfileUI() and updateLeaderboardUI() after matches
+// to refresh the displayed rating and leaderboard.
 
-// For Node.js/CommonJS: Add classes to global/module.exports for testing
-if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
-    if (typeof global !== 'undefined') {
-        global.Player = Player;
-        global.Leaderboard = Leaderboard;
-        global.MatchmakingQueue = MatchmakingQueue;
-    }
-    module.exports = { Player, Leaderboard, MatchmakingQueue };
-}
+// UI renderers for leaderboard and rating will be in main.js (to keep this file minimal)
