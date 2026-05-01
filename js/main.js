@@ -63,7 +63,7 @@ function startGame() {
         }
         if (game.gameOver) {
             stopGame();
-            alert(`Game Over! Final Score: ${game.score}`);
+            alert(`Game Over! Final Score: ${game.score}\nMax Combo: ${game.getMaxCombo()}`);
             document.getElementById('start-btn').textContent = 'Start AI';
         }
     }, 1000 / 60);

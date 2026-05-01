@@ -103,3 +103,21 @@ button:disabled {
 #game-canvas {
     position: relative;
 }
+.combo-fx {
+    font-family: 'Arial Black', Arial, sans-serif;
+    font-size: 2em;
+    color: #ffe154;
+    text-shadow: 0 0 18px #ff0, 2px 2px 2px #222;
+    pointer-events: none;
+    padding: 4px 16px;
+    border-radius: 8px;
+    position: absolute;
+    left: 60%;
+    top: 18%;
+    transform: translate(-50%, 0);
+    z-index: 100;
+    background: rgba(0,0,0,0.15);
+    box-shadow: 0 4px 24px #ff0d 0 0 20px #ffd80099;
+    transition: transform 0.15s, color 0.2s, background 0.2s;
+    display: none;
+}

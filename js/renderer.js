@@ -7,6 +7,29 @@ class Renderer {
         this.game = game;
         this.blockSize = game.blockSize;
         this.garbageAnimY = null;
+        this.comboFlashFrame = 0; // for flashing combo messages
+        // Combo panel creation
+        if (!document.getElementById('combo-display')) {
+            const comboDiv = document.createElement('div');
+            comboDiv.classList.add('combo-fx');
+            comboDiv.id = 'combo-display';
+            comboDiv.style.position = 'absolute';
+            comboDiv.style.left = this.gameCanvas.offsetLeft + this.gameCanvas.width / 2 - 60 + 'px';
+            comboDiv.style.top = this.gameCanvas.offsetTop + this.gameCanvas.height / 4 + 'px';
+            comboDiv.style.pointerEvents = 'none';
+            comboDiv.style.fontSize = '2em';
+            comboDiv.style.textShadow = '2px 2px 2px #000,0 0 10px #ffd80080';
+            comboDiv.style.zIndex = 100;
+            comboDiv.style.display = 'none';
+            document.body.appendChild(comboDiv);
+        }
+        if (!document.getElementById('combo-audio')) {
+            const audio = document.createElement('audio');
+            audio.id = 'combo-audio';
+            // a short beep for feedback -- default src, can be adjusted
+            audio.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YYwAAACAgICAAAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgAAA=';
+            document.body.appendChild(audio);
+        }
     }
 
     drawBlock(ctx, x, y, color, size = this.blockSize) {
@@ -87,10 +110,10 @@ class Renderer {
                 if (piece.shape[row][col]) {
                     this.drawBlock(
                         this.nextCtx,
-                        offsetX + col,
-                        offsetY + row,
+                        col + offsetX,
+                        row + offsetY,
                         piece.color,
-                        this.blockSize / 1.2
+                        this.blockSize * 0.8
                     );
                 }
             }
@@ -102,61 +125,72 @@ class Renderer {
         this.drawGhost();
         this.drawPiece();
         this.drawNextPiece();
-        this.renderGarbageQueue();
-        this.renderSentGarbage();
+        this.renderCombo();
+    }
+
+    renderCombo() {
+        const combo = this.game.getCombo();
+        const comboDiv = document.getElementById('combo-display');
+        if (!comboDiv) return;
+        // Visual: only if at least combo 2 for effect
+        if (this.game.comboDisplayTime > 0 && combo > 0) {
+            comboDiv.style.display = 'block';
+            if (combo >= 2) {
+                // Pop/shake/flash for milestone
+                comboDiv.textContent = `COMBO ${combo}!`;
+                comboDiv.style.color = combo >= 3 ? '#ffe154' : '#e2faff';
+                comboDiv.style.transform =
+                    this.game.comboVisualEffect ? 'scale(1.20)' : 'scale(1.0)';
+                comboDiv.style.textShadow = '0 0 20px #ff0, 2px 2px 2px #111';
+            } else {
+                comboDiv.textContent = '+' + (this.game.comboBonus || 0) + ' pts';
+                comboDiv.style.color = '#21ed65';
+                comboDiv.style.textShadow = '2px 2px 2px #000';
+                comboDiv.style.transform = 'scale(1.0)';
+            }
+            this.game.comboDisplayTime--;
+            if (this.game.comboDisplayTime === 0) {
+                comboDiv.style.display = 'none';
+                this.game.comboVisualEffect = 0;
+            }
+            // Play sound on milestone if pending
+            if (this.game.comboAudioPending && combo >= 2) {
+                const audio = document.getElementById('combo-audio');
+                if (audio) {
+                    audio.currentTime = 0;
+                    audio.play();
+                }
+                this.game.comboAudioPending = false;
+            }
+        } else {
+            comboDiv.style.display = 'none';
+            this.game.comboVisualEffect = 0;
+        }
     }
 
     updateStats() {
         document.getElementById('score').textContent = this.game.score;
         document.getElementById('lines').textContent = 'Lines: ' + this.game.lines;
         document.getElementById('level').textContent = 'Level: ' + this.game.level;
-    }
-
-    renderGarbageQueue() {
-        // Draw red bar for incoming garbage
-        const ctx = this.gameCtx;
-        if (this.game.garbageQueue > 0) {
-            ctx.save();
-            ctx.globalAlpha = 0.7;
-            ctx.fillStyle = '#ff2222';
-            ctx.fillRect(0, 0, 10, this.game.garbageQueue * this.blockSize);
-            ctx.restore();
-            // Draw text
-            ctx.save();
-            ctx.font = 'bold 18px Arial';
-            ctx.fillStyle = '#fff';
-            ctx.fillText('Garbage: ' + this.game.garbageQueue, 12, 22);
-            ctx.restore();
+        // Max combo stats
+        let statsPanel = document.getElementById('combo-panel-stats');
+        if (!statsPanel) {
+            const statsBox = document.querySelector('.stats-box');
+            statsPanel = document.createElement('div');
+            statsPanel.id = 'combo-panel-stats';
+            statsPanel.style.margin = '6px 0';
+            statsBox.appendChild(statsPanel);
         }
-    }
-
-    renderSentGarbage() {
-        // Notification for garbage sent
-        if (this.game.pendingSentGarbage > 0) {
-            const ctx = this.gameCtx;
-            ctx.save();
-            ctx.globalAlpha = 0.8;
-            ctx.fillStyle = '#ff4444';
-            ctx.font = 'bold 20px Arial';
-            ctx.fillText('Sent: ' + this.game.pendingSentGarbage + ' Garbage', this.gameCanvas.width - 180, 30);
-            ctx.restore();
+        statsPanel.textContent = `Max Combo: ${this.game.maxCombo || 0}`;
+        // Alternatively, show current combo in info too
+        let comboPanel = document.getElementById('combo-panel-current');
+        if (!comboPanel) {
+            const statsBox = document.querySelector('.stats-box');
+            comboPanel = document.createElement('div');
+            comboPanel.id = 'combo-panel-current';
+            comboPanel.style.margin = '6px 0';
+            statsBox.appendChild(comboPanel);
         }
-    }
-
-    renderGarbageRise() {
-        // Animate the rising of garbage lines from bottom
-        const ctx = this.gameCtx;
-        ctx.save();
-        let animHeight = Math.min(60, this.blockSize * 3);
-        ctx.globalAlpha = 0.35;
-        ctx.fillStyle = '#e62800';
-        ctx.fillRect(0, this.gameCanvas.height - animHeight, this.gameCanvas.width, animHeight);
-        ctx.restore();
-        ctx.save();
-        ctx.font = 'bold 18px Arial';
-        ctx.fillStyle = '#fff';
-        ctx.globalAlpha = 0.85;
-        ctx.fillText('Garbage Rising!', this.gameCanvas.width / 2 - 65, this.gameCanvas.height - animHeight + 25);
-        ctx.restore();
+        comboPanel.textContent = `Combo: ${this.game.comboCounter || 0}`;
     }
 }
