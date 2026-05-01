@@ -1,127 +1,156 @@
 // matchmaking.js
-// Implements ELO-based skill matchmaking system
+// ELO, Matchmaking and Leaderboard system for competitive Tetris
 
+// ELO Rating Calculation
 const ELO_START = 1500;
-const ELO_PROVISIONAL_GAMES = 10;
-const ELO_K_FACTOR_NEW = 32;
-const ELO_K_FACTOR_EST = 16;
-const MATCHMAKING_RANGE_INITIAL = 200;
-const MATCHMAKING_RANGE_EXPAND_STEP = 100;
-const MATCHMAKING_RANGE_MAX = 800;
-const MATCHMAKING_MAX_WAIT = 60000; // 60 seconds
+const PROVISIONAL_GAMES = 10;
+const K_PROVISIONAL = 32;
+const K_ESTABLISHED = 16;
 
-// Player pool in memory only for this vanilla JS version
-let playerDatabase = [];
+function computeELO(playerELO, opponentELO, actual, isProvisional) {
+    // actual: 1 = win, 0 = loss, 0.5 = draw
+    const expected = 1 / (1 + Math.pow(10, (opponentELO - playerELO) / 400));
+    const K = isProvisional ? K_PROVISIONAL : K_ESTABLISHED;
 
-// Player class override for ELO and history
-function Player(id, name) {
-    this.id = id;
-    this.name = name;
-    this.rating = ELO_START;
-    this.isProvisional = true;
-    this.gamesPlayed = 0;
-    this.ratingHistory = [{rating: ELO_START}];
-    this.matchHistory = [];
+    // True upset: strong penalize loss, strong reward for win
+    // Provisional players: higher K but also inflate/uninflate more for upsets
+    // Upset loss: more penalty if expected < 0.15
+    let delta = K * (actual - expected);
+    
+    // If actual == 0 (loss): increase penalty if expected < 0.25 (true upset)
+    if (actual === 0 && expected < 0.25) {
+        // Bonus penalty for upset loss
+        delta -= K * (0.25 - expected);
+    }
+    // If actual == 1 (win): increase reward for upset win (expected < 0.25)
+    if (actual === 1 && expected > 0.75) {
+        // Winning against a much lower rated opponent: reduce reward
+        delta *= 0.8;
+    }
+    // If actual == 1 (win): increase reward for underdog win
+    if (actual === 1 && expected < 0.25) {
+        // Bonus reward for underdog win
+        delta += K * (0.25 - expected);
+    }
+    return Math.round(playerELO + delta);
 }
 
+// Matchmaking Queue Implementation
 function MatchmakingQueue() {
-    this.waiting = [];
-    this.activeMatches = [];
+    this.queue = [];
 }
 
-MatchmakingQueue.prototype.enqueue = function(player) {
-    if (!this.waiting.includes(player)) {
-        this.waiting.push(player);
-        player._queueTimestamp = Date.now();
-    }
+MatchmakingQueue.prototype.joinQueue = function(player) {
+    // Player enters matchmaking queue
+    this.removeFromQueue(player.id); // Prevent duplicates
+    player.matchmakingTime = Date.now();
+    player.matchmakingRange = 200;
+    this.queue.push(player);
 };
 
-MatchmakingQueue.prototype.dequeue = function(player) {
-    let idx = this.waiting.indexOf(player);
-    if (idx !== -1) {
-        this.waiting.splice(idx, 1);
-        delete player._queueTimestamp;
-    }
+MatchmakingQueue.prototype.removeFromQueue = function(playerId) {
+    this.queue = this.queue.filter(function(p) { return p.id !== playerId; });
 };
 
-// Returns [playerA, playerB] or null if no match found
-MatchmakingQueue.prototype.findMatch = function(player) {
-    let now = Date.now();
-    let waitTime = now - (player._queueTimestamp || 0);
-    let range = MATCHMAKING_RANGE_INITIAL + Math.floor(waitTime / MATCHMAKING_MAX_WAIT * (MATCHMAKING_RANGE_MAX - MATCHMAKING_RANGE_INITIAL));
-    if (range > MATCHMAKING_RANGE_MAX) range = MATCHMAKING_RANGE_MAX;
-    for (let i = 0; i < this.waiting.length; i++) {
-        let other = this.waiting[i];
-        if (other === player) continue;
-        let diff = Math.abs(other.rating - player.rating);
-        if (diff <= range) {
-            this.dequeue(player);
-            this.dequeue(other);
-            this.activeMatches.push({p1: player, p2: other, started: Date.now()});
-            return [player, other];
+MatchmakingQueue.prototype.match = function() {
+    // Try to match players with similar ELO, expand search if needed
+    if (this.queue.length < 2) return null;
+    for (var i = 0; i < this.queue.length; i++) {
+        var p1 = this.queue[i];
+        var now = Date.now();
+        var wait = (now - p1.matchmakingTime) / 1000;
+        var range = p1.matchmakingRange;
+        if (wait > 60) range = Math.min(range * 4, 1000);
+        for (var j = i + 1; j < this.queue.length; j++) {
+            var p2 = this.queue[j];
+            var ratingDist = Math.abs(p1.rating - p2.rating);
+            if (ratingDist <= range) {
+                // Remove matched players
+                this.removeFromQueue(p1.id);
+                this.removeFromQueue(p2.id);
+                return [p1, p2];
+            }
         }
     }
     return null;
 };
 
-MatchmakingQueue.prototype.matchTick = function() {
-    // For all waiting players, try to find a match
-    for (let i = 0; i < this.waiting.length; i++) {
-        let p = this.waiting[i];
-        this.findMatch(p);
-    }
-};
-
-MatchmakingQueue.prototype.endMatch = function(match, winnerId) {
-    let p1 = match.p1;
-    let p2 = match.p2;
-    let winner = null, loser = null;
-    if (winnerId === p1.id) {
-        winner = p1;
-        loser = p2;
-    } else if (winnerId === p2.id) {
-        winner = p2;
-        loser = p1;
-    } else {
-        // Draw: Both considered loser (draw) - ELO actual=0.5
-        updateElo(p1, p2, 0.5, 0.5);
-        match.result = 'draw';
-        p1.matchHistory.push({opponent: p2.id, result:'draw', rating:p1.rating});
-        p2.matchHistory.push({opponent: p1.id, result:'draw', rating:p2.rating});
-        match.ended = Date.now();
-        return;
-    }
-    updateElo(winner, loser, 1, 0);
-    match.result = 'winner:' + winner.name;
-    winner.matchHistory.push({opponent: loser.id, result:'win', rating:winner.rating});
-    loser.matchHistory.push({opponent: winner.id, result:'loss', rating:loser.rating});
-    match.ended = Date.now();
-};
-
-function expectedScore(rA, rB) {
-    return 1 / (1 + Math.pow(10, (rB - rA) / 400));
+// ELO History for Graphing
+function addRatingHistory(player, newRating) {
+    // Keep last 30 entries
+    if (player.ratingHistory.length >= 30) player.ratingHistory.shift();
+    player.ratingHistory.push({ rating: newRating, games: player.gamesPlayed });
 }
 
-function updateElo(playerA, playerB, resultA, resultB) {
-    let kA = playerA.gamesPlayed < ELO_PROVISIONAL_GAMES ? ELO_K_FACTOR_NEW : ELO_K_FACTOR_EST;
-    let kB = playerB.gamesPlayed < ELO_PROVISIONAL_GAMES ? ELO_K_FACTOR_NEW : ELO_K_FACTOR_EST;
-    let expectedA = expectedScore(playerA.rating, playerB.rating);
-    let expectedB = expectedScore(playerB.rating, playerA.rating);
-    playerA.rating = Math.round(playerA.rating + kA * (resultA - expectedA));
-    playerB.rating = Math.round(playerB.rating + kB * (resultB - expectedB));
-    playerA.gamesPlayed += 1;
-    playerB.gamesPlayed += 1;
-    if (playerA.gamesPlayed >= ELO_PROVISIONAL_GAMES) playerA.isProvisional = false;
-    if (playerB.gamesPlayed >= ELO_PROVISIONAL_GAMES) playerB.isProvisional = false;
-    playerA.ratingHistory.push({ rating: playerA.rating });
-    playerB.ratingHistory.push({ rating: playerB.rating });
-    if (typeof updateProfileUI === 'function' && window.player && (window.player === playerA || window.player === playerB)) {
-        updateProfileUI();
+// Player Profile Rendering
+function renderProfile(player) {
+    if (!player || typeof document === 'undefined') return;
+    var panel = document.getElementById('profile-panel');
+    if (!panel) {
+        panel = document.createElement('div');
+        panel.id = 'profile-panel';
+        panel.className = 'profile-panel';
+        document.body.appendChild(panel);
+    }
+    var prov = player.isProvisional ? '<span class="label-provisional">(Provisional)</span>' : '';
+    var html = '<h3>Profile</h3>' +
+        '<div><strong>Name:</strong> ' + player.name + '</div>' +
+        '<div><strong>ELO:</strong> ' + player.rating + ' ' + prov + '</div>' +
+        '<div><strong>Games:</strong> ' + player.gamesPlayed + '</div>' +
+        '<div><canvas id="rating-graph" width="220" height="48" style="margin-top:12px;background:#222;border-radius:5px;"></canvas></div>';
+    panel.innerHTML = html;
+    renderRatingGraph(player);
+}
+
+function renderRatingGraph(player) {
+    if (!player || !player.ratingHistory || typeof document === 'undefined') return;
+    var canvas = document.getElementById('rating-graph');
+    if (!canvas) return;
+    var ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    // Draw graph border
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(0, 0, canvas.width, canvas.height);
+    var hist = player.ratingHistory;
+    if (hist.length < 2) return;
+    var ratings = hist.map(function(h) { return h.rating; });
+    var min = Math.min.apply(null, ratings);
+    var max = Math.max.apply(null, ratings);
+    var range = max - min || 1;
+    ctx.beginPath();
+    for (var i = 0; i < hist.length; i++) {
+        var x = (i / (hist.length - 1)) * (canvas.width - 1);
+        var y = canvas.height - 6 - ((hist[i].rating - min) / range) * (canvas.height - 12);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = '#00ffa0';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.font = '10px Arial';
+    ctx.fillStyle = '#ffd700';
+    ctx.fillText('ELO', 4, 10);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(min, canvas.width - 40, canvas.height - 3);
+    ctx.fillText(max, canvas.width - 40, 12);
+}
+
+// Leaderboard Rendering (already supported in main.js but can be called from here)
+function renderLeaderboard(players) {
+    if (typeof Leaderboard !== 'undefined') {
+        var board = new Leaderboard();
+        board.setPlayers(players);
+        board.render();
     }
 }
 
+// Export for main.js
 if (typeof window !== 'undefined') {
-    window.Player = Player;
     window.MatchmakingQueue = MatchmakingQueue;
-    window.updateElo = updateElo;
+    window.computeELO = computeELO;
+    window.addRatingHistory = addRatingHistory;
+    window.renderProfile = renderProfile;
+    window.renderRatingGraph = renderRatingGraph;
+    window.renderLeaderboard = renderLeaderboard;
 }
