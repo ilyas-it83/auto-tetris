@@ -41,6 +41,7 @@ class Renderer {
             this.renderGarbageRise();
         }
         this.drawIncomingGarbageBar();
+        this.drawOutgoingGarbageBar();
     }
 
     drawPiece() {
@@ -84,30 +85,25 @@ class Renderer {
     }
 
     drawNextPiece() {
-        this.nextCtx.fillStyle = '#000';
+        this.nextCtx.fillStyle = '#222';
         this.nextCtx.fillRect(0, 0, this.nextCanvas.width, this.nextCanvas.height);
-        const piece = this.game.nextPiece;
-        if (!piece) return;
-        // Centering piece
-        let offsetX = Math.floor((this.nextCanvas.width / this.blockSize - piece.shape[0].length) / 2);
-        let offsetY = Math.floor((this.nextCanvas.height / this.blockSize - piece.shape.length) / 2);
-        for (let row = 0; row < piece.shape.length; row++) {
-            for (let col = 0; col < piece.shape[row].length; col++) {
-                if (piece.shape[row][col]) {
+        if (!this.game.nextPiece) return;
+        const shape = this.game.nextPiece.shape;
+        const color = this.game.nextPiece.color;
+        let xOffset = 2, yOffset = 2;
+        for (let row = 0; row < shape.length; row++) {
+            for (let col = 0; col < shape[row].length; col++) {
+                if (shape[row][col]) {
                     this.drawBlock(
                         this.nextCtx,
-                        col + offsetX,
-                        row + offsetY,
-                        piece.color,
-                        this.blockSize
+                        col + xOffset,
+                        row + yOffset,
+                        color,
+                        this.blockSize / 1.4
                     );
                 }
             }
         }
-    }
-
-    drawIncomingGarbageBar() {
-        // ...
     }
 
     render() {
@@ -115,59 +111,79 @@ class Renderer {
         this.drawGhost();
         this.drawPiece();
         this.drawNextPiece();
-        this.renderComboEffect();
+        this.drawComboEffect();
     }
 
-    renderComboEffect() {
-        const comboEffectDiv = document.getElementById('combo-effect');
-        if (!comboEffectDiv) return;
-        if (this.game.comboEffectTimer > 0) {
-            comboEffectDiv.style.display = 'block';
-            comboEffectDiv.style.position = 'absolute';
-            comboEffectDiv.style.left = '0';
-            comboEffectDiv.style.top = '0';
-            comboEffectDiv.style.width = this.gameCanvas.width + 'px';
-            comboEffectDiv.style.height = this.gameCanvas.height + 'px';
-            comboEffectDiv.style.zIndex = 10;
-            comboEffectDiv.style.pointerEvents = 'none';
-            comboEffectDiv.style.textAlign = 'center';
-            comboEffectDiv.style.fontSize = '3em';
-            comboEffectDiv.style.fontWeight = 'bold';
-            comboEffectDiv.style.color = '#ffd700';
-            comboEffectDiv.style.textShadow = '2px 2px 8px #222';
-            comboEffectDiv.style.opacity = Math.max(0.2, this.game.comboEffectTimer / 32);
-            let comboText = '';
-            if (this.game.comboEffectType === 'combo2') {
-                comboText = 'Double Combo!';
-            } else if (this.game.comboEffectType === 'combo3') {
-                comboText = 'Combo x' + this.game.comboCounter + '!';
-            } else if (this.game.comboEffectType === 'combo1') {
-                comboText = 'Combo!';
-            } else if (this.game.comboEffectType === 'break') {
-                comboText = 'Combo Broken';
-                comboEffectDiv.style.color = '#ff3333';
+    renderGarbageRise() {
+        if (!this.game.garbageRisingEvent || this.game.garbageRisingLines <= 0) return;
+        // Animate the new garbage lines rising up (interpolate from bottom over frames)
+        const animPercent = this.game.garbageAnimTime / this.game.maxGarbageAnimTime;
+        const blockPixel = this.blockSize;
+        const height = this.game.garbageRisingLines * blockPixel * animPercent;
+        const startY = this.gameCanvas.height - height;
+        this.gameCtx.save();
+        for (let i = 0; i < this.game.garbageRisingLines; i++) {
+            const y = this.game.rows - this.game.garbageRisingLines + i;
+            // Draw animating row only if rising
+            let yScreen = y * blockPixel + height - blockPixel * (i + 1);
+            for (let col = 0; col < this.game.cols; col++) {
+                this.gameCtx.globalAlpha = 0.7 * animPercent;
+                this.drawBlock(this.gameCtx, col, yScreen / blockPixel, '#d11d11');
             }
-            comboEffectDiv.innerHTML = comboText;
-            if (this.game.comboMilestone && this.game.comboEffectTimer === 32) {
-                // Play sound
-                const sound = document.getElementById('combo-sound');
-                if (sound) {
-                    sound.currentTime = 0;
-                    sound.play();
-                }
-            }
-            this.game.comboEffectTimer--;
-        } else {
-            comboEffectDiv.style.display = 'none';
-            comboEffectDiv.innerHTML = '';
         }
+        this.gameCtx.globalAlpha = 1;
+        this.gameCtx.restore();
+    }
+
+    drawIncomingGarbageBar() {
+        // Visual bar on right side of playfield for incoming garbage
+        const incoming = Math.max(this.game.garbageQueue, this.game.visualIncomingGarbage);
+        if (incoming <= 0) return;
+        const { gameCtx, blockSize, gameCanvas } = this;
+        const barWidth = 8;
+        gameCtx.save();
+        // Draw as a vertical red bar on right side
+        for (let i = 0; i < incoming; i++) {
+            const x = gameCanvas.width - barWidth - 2;
+            const y = gameCanvas.height - (i + 1) * blockSize;
+            gameCtx.fillStyle = 'rgba(224,33,42,0.85)';
+            gameCtx.fillRect(x, y, barWidth, blockSize - 1);
+            gameCtx.strokeStyle = '#fff';
+            gameCtx.lineWidth = 1;
+            gameCtx.strokeRect(x, y, barWidth, blockSize - 1);
+        }
+        gameCtx.restore();
+    }
+
+    drawOutgoingGarbageBar() {
+        // Visual bar on left side for pending outgoing garbage (animation effect)
+        const pendingGarbage = this.game.pendingSentGarbage;
+        if (!pendingGarbage) return;
+        const { gameCtx, blockSize, gameCanvas } = this;
+        const barWidth = 8;
+        gameCtx.save();
+        for (let i = 0; i < pendingGarbage; i++) {
+            const x = 3;
+            const y = gameCanvas.height - (i + 1) * blockSize;
+            gameCtx.fillStyle = 'rgba(255,220,0,0.85)';
+            gameCtx.fillRect(x, y, barWidth, blockSize - 1);
+            gameCtx.strokeStyle = '#fff';
+            gameCtx.lineWidth = 1;
+            gameCtx.strokeRect(x, y, barWidth, blockSize - 1);
+        }
+        gameCtx.restore();
+    }
+
+    drawComboEffect() {
+        // For future: draw combo notifications, clear messages
+        // Could be a floating text in center/top
     }
 
     updateStats() {
-        document.getElementById("score").textContent = this.game.score;
-        document.getElementById("lines").textContent = 'Lines: ' + this.game.lines;
-        document.getElementById("level").textContent = 'Level: ' + this.game.level;
-        document.getElementById("combo").textContent = this.game.comboCounter;
-        document.getElementById("max-combo").textContent = 'Max Combo: ' + this.game.maxCombo;
+        document.getElementById('score').textContent = this.game.score;
+        document.getElementById('lines').textContent = 'Lines: ' + this.game.lines;
+        document.getElementById('level').textContent = 'Level: ' + this.game.level;
+        document.getElementById('combo').textContent = this.game.comboCounter;
+        document.getElementById('max-combo').textContent = 'Max Combo: ' + this.game.maxCombo;
     }
 }
