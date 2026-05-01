@@ -1,44 +1,42 @@
 // tournament.test.js
-// Simple assert-based JS tests; run in browser console or with node
+// Simple assert-based tests for Tournament system
+const assert = typeof require !== 'undefined' ? require('assert') : function(cond, msg) { if (!cond) throw new Error(msg); };
 
-function assert(cond, message) {
-    if (!cond) throw new Error(message || 'Assertion failed');
+function testTournamentBracket() {
+  let Tournament = (typeof window !== 'undefined' ? window.Tournament : require('../js/tournament.js'));
+  let players = [];
+  for (let i=0;i<8;i++) {
+    players.push({id:'p'+i, name:'Tester'+i, rating:1600-i*10});
+  }
+  let t = new Tournament.Tournament({id:'t1', name:'Test', players:players, bestOf:3});
+  assert(t.bracket.length === 4, 'Bracket round1 length (should be 4 matches)');
+  assert(t.matches.length >= 7, 'Total matches should be >=7 (single-elim for 8)').
+  // Advance all round 1
+  for (let m of t.getCurrentRoundMatches(1)) {
+    // Simulate Tester0 always wins
+    m.addWin(1); m.addWin(1);
+    if (!m.isComplete()) m.addWin(1);
+    assert(m.isComplete(),'Should be marked complete');
+  }
+  t.advanceBracket();
+  let semis = t.getCurrentRoundMatches(2);
+  assert(Array.isArray(semis) && semis.length,'Semifinals generated');
+  // Simulate Tester0 always wins
+  for (let m of semis) {
+    m.addWin(1); m.addWin(1);
+    if (!m.isComplete()) m.addWin(1);
+    assert(m.isComplete(),'Semifinals advance');
+  }
+  t.advanceBracket();
+  let finals = t.matches.filter(m=>!m.parentMatch);
+  assert(finals.length === 1, 'There is finals match');
+  let f = finals[0];
+  f.addWin(1); f.addWin(1); f.addWin(1);
+  assert(f.isComplete(),'Final match is marked complete');
+  t.advanceBracket();
+  assert(t.getChampion() && t.getChampion().name==='Tester0', 'Champion is the right player');
+  console.log('All Tournament Bracket tests passed.');
 }
-
-(function(){
-    var p1 = {id:'a', name:'Alice', rating:1600};
-    var p2 = {id:'b', name:'Bob', rating:1500};
-    var p3 = {id:'c', name:'Carol', rating:1400};
-    var p4 = {id:'d', name:'Dan', rating:1300};
-    var tt = new Tournament({
-        size: 8,
-        bestOf: 3,
-        players: [p1,p2,p3,p4],
-        seedBy:'elo',
-        admin: {id:'admin', name:'Admin'}
-    });
-    tt.generateBracket();
-
-    assert(tt.bracket.length === 3, 'Should have 3 rounds for 8 slot bracket');
-    assert(tt.bracket[0].length === 4, 'First round should have 4 matches');
-    assert(tt.bracket[1].length === 2, 'Second round should have 2 matches');
-    assert(tt.bracket[2].length === 1, 'Final round should have 1 match');
-    // Byes are filled by null
-    let nonnull = 0;
-    for (let i=0;i<4;++i) if(tt.bracket[0][i].players[0]&&tt.bracket[0][i].players[1])nonnull++;
-    assert(nonnull <=2, 'Most first-round matches should contain byes for 4 players in 8 bracket');
-
-    // Simulate player 0 winning all the way (always in slot 0)
-    let currNode = tt.bracket[0][0];
-    tt.recordGameResult(0,0,0,null); tt.recordGameResult(0,0,0,null); // Should finish this match
-    assert(currNode.match.status === 'done', 'Match should be done when player wins 2 in best-of-3');
-    let child = currNode.child; assert(child, 'Should advance to next round');
-    tt.recordGameResult(1,0,0); tt.recordGameResult(1,0,0);
-    let final = child.child;
-    if (final) {
-        tt.recordGameResult(2,0,0); tt.recordGameResult(2,0,0);
-        assert(tt.status==='finished', 'Tournament is finished');
-        assert(tt.champion.id==='a', 'Alice is champion');
-    }
-    console.log('Tournament bracket and progression PASS');
-})();
+if (typeof module !== 'undefined' && require.main === module) {
+  testTournamentBracket();
+}

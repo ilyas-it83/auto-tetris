@@ -12,7 +12,6 @@ let leaderboard = null;
 let tournament = null;
 
 // --- MATCHMAKING SYSTEM ---
-// (new integration)
 if (typeof window !== 'undefined') {
     window.Matchmaking = window.Matchmaking || {};
 }
@@ -81,147 +80,159 @@ function setupPlayer() {
         queue = new Matchmaking.MatchmakingQueue();
     } else if (typeof window !== 'undefined' && window.Matchmaking && window.Matchmaking.MatchmakingQueue) {
         queue = new window.Matchmaking.MatchmakingQueue();
-    } else if (typeof global !== 'undefined' && global.Matchmaking && global.Matchmaking.MatchmakingQueue) {
-        queue = new global.Matchmaking.MatchmakingQueue();
-    } else {
-        // Fallback dummy for tests
-        queue = { add: function(p, cb) { cb(null, null, p, {}); } };
     }
 }
 
-function setupProfilePanel() {
-    let profile = (typeof document !== 'undefined' && document) ? document.getElementById('profile-panel') : null;
-    if (!profile && typeof document !== 'undefined' && document) {
-        profile = document.createElement('div');
-        profile.id = 'profile-panel';
-        profile.className = 'profile-panel';
-        document.body.appendChild(profile);
+function runTetris() {
+    // Initializes Tetris core
+    setupPlayer();
+    // Select main DOM elements
+    let gameCanvas = document.getElementById('game-canvas');
+    let nextCanvas = document.getElementById('next-canvas');
+    game = new TetrisGame();
+    renderer = new Renderer(gameCanvas, nextCanvas, game);
+    ai = new AIPlayer(game);
+    // Simple main loop
+    function gameTick() {
+        if (!game.paused && !game.gameOver) {
+            game.step();
+            renderer.drawGrid();
+            renderer.drawPiece();
+            renderer.drawNext();
+            updateGameStatsDisplay();
+        }
+        gameLoop = setTimeout(gameTick, 50);
     }
-    updateProfileUI();
-}
-function updateProfileUI() {
-    if (typeof document === 'undefined' || !document) return;
-    const panel = document.getElementById('profile-panel');
-    if (!panel || !player) return;
-    let historyPoints = player.ratingHistory.map(function(r,i){
-        return '<div class="pt" style="bottom:' + (35 + (r.rating-1000)/8) + 'px;left:' + (8+(i*18)) + 'px;" title="Game ' + (i+1) + ': ' + r.rating + '"></div>';
-    }).join('');
-    // SVG graph for rating history
-    let graph = '';
-    if(player.ratingHistory.length > 1) {
-        const w = 180, h = 60;
-        let pts = player.ratingHistory.map(function(r, i) {
-            let x = 18 + (i * ((w-36)/(player.ratingHistory.length-1)));
-            let y = h-8 - Math.max(0, Math.min(h-16, (r.rating-1000)/10));
-            return x+','+y;
-        }).join(' ');
-        graph = '<svg width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'"><polyline points="'+pts+'" fill="none" stroke="#ffd700" stroke-width="2"/><g>'+player.ratingHistory.map(function(r, i) {
-            let x = 18 + (i * ((w-36)/(player.ratingHistory.length-1)));
-            let y = h-8 - Math.max(0, Math.min(h-16, (r.rating-1000)/10));
-            return '<circle cx="'+x+'" cy="'+y+'" r="3" fill="#ffd700"/>';
-        }).join('')+'</g></svg>';
-    }
-    panel.innerHTML = '
-    <h3>Your Profile</h3>
-    <div><strong>Name:</strong> ' + player.name + '</div>
-    <div><strong>ID:</strong> ' + player.id.slice(0,10) + '...</div>
-    <div><strong>Rating:</strong> <span id="profile-rating">' + player.rating + ' ' + (player.isProvisional?'<span style="font-size:.9em;color:#ff0">(P)</span>':'') + '</span></div>
-    <div><strong>Games played:</strong> ' + player.gamesPlayed + '</div>
-    <div style="margin-top:8px"><strong>Rating History</strong> ' + graph + '</div>
-    <div style="margin-top:7px;font-size: 0.95em;">(P) = Provisional (less than ' + ((typeof Matchmaking !== 'undefined' && Matchmaking.PROVISIONAL_GAMES) ? Matchmaking.PROVISIONAL_GAMES : 10) + ' games)</div>';
+    // Start/pause/reset buttons
+    document.getElementById('start-btn').onclick = function() {
+        ai.enable();
+        game.paused = false;
+    };
+    document.getElementById('pause-btn').onclick = function() {
+        game.paused = true;
+        ai.disable();
+    };
+    document.getElementById('reset-btn').onclick = function() {
+        game = new TetrisGame();
+        renderer.game = game;
+        ai = new AIPlayer(game);
+        ai.disable();
+        game.paused = false;
+        renderer.drawGrid();
+        renderer.drawNext();
+        updateGameStatsDisplay();
+    };
+    // Render first frame
+    renderer.drawGrid();
+    renderer.drawNext();
+    updateGameStatsDisplay();
+    gameTick();
 }
 
-// --- MATCHMAKING UI LOGIC ---
-function playMatchmakingGame() {
-    // Simulate: Wait for match, then run games, update ELO
-    if (!queue || !player) return;
-    let searchBtn = typeof document !== 'undefined' ? document.getElementById('find-match-btn') : null;
-    if(searchBtn) searchBtn.disabled = true;
-    let mmPanel = typeof document !== 'undefined' ? document.getElementById('matchmaking-panel') : null;
-    if (!mmPanel && typeof document !== 'undefined') {
-        mmPanel = document.createElement('div');
-        mmPanel.id = 'matchmaking-panel';
-        mmPanel.className = 'matchmaking-panel';
-        document.body.appendChild(mmPanel);
+function updateGameStatsDisplay() {
+    let stats = [
+        { el: 'score', value: game.score },
+        { el: 'lines', value: 'Lines: ' + game.lines },
+        { el: 'level', value: 'Level: ' + game.level },
+        { el: 'max-combo', value: 'Max Combo: ' + game.maxCombo },
+        { el: 'combo', value: game.comboCounter },
+    ];
+    for (let stat of stats) {
+        let el = document.getElementById(stat.el);
+        if (el) el.innerHTML = stat.value;
     }
-    if (mmPanel) mmPanel.innerHTML = 'Searching for opponent (ELO ±200)...';
-    // Simulate bot players locally
-    let bot = generateBotPlayer();
-    queue.add(player, function(opponent, oppCallback, p0, info) {
-        let foundOpponent = opponent || bot;
-        if (mmPanel) mmPanel.innerHTML = opponent ?
-            'Found opponent: <b>' + foundOpponent.name + '</b> (Rating: ' + foundOpponent.rating + ')' :
-            'No real player found. Matched to bot: <b>' + foundOpponent.name + '</b> (Rating: ' + foundOpponent.rating + ')';
-        setTimeout(function() {
-            simulateMatch(player, foundOpponent, function(win) {
-                // Update ratings using ELO
-                let yourResult = win ? 1 : 0;
-                if(foundOpponent === bot && allPlayers.indexOf(bot) === -1) allPlayers.push(bot);
-                if(typeof Matchmaking !== 'undefined' && typeof Matchmaking.updateRatings === 'function') {
-                  Matchmaking.updateRatings(player, foundOpponent, yourResult);
-                }
-                player.matchHistory.push({ ts: Date.now(), opponent: foundOpponent.name, result: win?'Win':'Loss', rating: player.rating });
-                foundOpponent.matchHistory.push({ ts: Date.now(), opponent: player.name, result: win?'Loss':'Win', rating: foundOpponent.rating });
-                leaderboard.setPlayers(allPlayers);
-                leaderboard.render();
-                updateProfileUI();
-                if (mmPanel) mmPanel.innerHTML += '<div>Game result: <b>'+(win?'Win':'Loss')+'</b>. <br>Your new rating: <b>' + player.rating + '</b></div>';
-                if(searchBtn) searchBtn.disabled = false;
-              });
-        }, 650);
+}
+
+// ========== TOURNAMENT SYSTEM =========== //
+function samplePlayers(count) {
+    // Demo only: generate bots+players, seeded by random ELO
+    let arr = [];
+    for (let i = 0; i < count; i++) {
+        arr.push({
+            id: 'p' + i,
+            name: (i === 0) ? player.name : 'Bot #' + i,
+            rating: (i === 0) ? player.rating : Math.floor(1200 + Math.random()*800)
+        });
+    }
+    return arr;
+}
+function initTournamentMode() {
+    // Let players pick bracket size
+    let panel = document.getElementById('tournament-panel');
+    if (!panel) {
+        panel = document.createElement('div');
+        panel.id = 'tournament-panel';
+        document.body.appendChild(panel);
+    }
+    let bracketOpts = [8, 16, 32];
+    panel.innerHTML = '<h2>Tournament Mode</h2>' +
+        '<label>Bracket Size: <select id="bracket-size-select">' +
+            bracketOpts.map(s => `<option>${s}</option>`).join('') +
+            '</select></label> ' +
+        '<label>Best-of: <select id="tournament-bestof"><option>3</option><option>5</option></select></label> ' +
+        '<button id="start-tournament-btn">Start Tournament</button>' +
+        '<div id="bracket-view"></div>' +
+        '<div id="tourn-admin-panel"></div>' +
+        '<div id="tourn-history-panel"></div>';
+    document.getElementById('start-tournament-btn').onclick = function() {
+        let s = Number(document.getElementById('bracket-size-select').value);
+        let b = Number(document.getElementById('tournament-bestof').value);
+        let sp = samplePlayers(s);
+        startTournamentWithPlayers(sp, b);
+    };
+    // Attempt to load last tournament
+    if (window.Tournament && Tournament.active) {
+        Tournament.active.renderBracket('bracket-view');
+        Tournament.active.renderAdminControls('tourn-admin-panel');
+        Tournament.active.renderHistory('tourn-history-panel');
+    }
+}
+function startTournamentWithPlayers(seedPlayers, bestOf) {
+    let t = new Tournament.Tournament({
+        id: 'main',
+        name: 'Auto-Playing Tetris',
+        players: seedPlayers,
+        bestOf: bestOf,
+        adminMode: true,
+        onUpdate: function(tourn) {
+            tourn.renderBracket('bracket-view');
+            tourn.renderAdminControls('tourn-admin-panel');
+            tourn.renderHistory('tourn-history-panel');
+        }
     });
+    Tournament.active = t;
+    t.renderBracket('bracket-view');
+    t.renderAdminControls('tourn-admin-panel');
+    t.renderHistory('tourn-history-panel');
 }
-
-function simulateMatch(p1, p2, callback) {
-    // For demo: simple win/lose random, weight by ELO
-    let p1Exp = (typeof Matchmaking !== 'undefined' && typeof Matchmaking.expectedScore === 'function') ? Matchmaking.expectedScore(p1.rating, p2.rating) : 0.5;
-    let random = Math.random();
-    let result = (random < p1Exp)?1:0;
-    setTimeout(function(){
-      callback(result === 1);
-    }, 1200);
-}
-function generateBotPlayer() {
-    let id = 'bot-' + Math.floor(Math.random()*99999);
-    let n = 'Bot'+id.slice(-4);
-    let rating = 1500 + Math.floor(Math.random()*700-350);
-    let bot = new Player(id, n);
-    bot.rating = rating;
-    bot.gamesPlayed = 15 + Math.floor(Math.random()*100);
-    bot.isProvisional = false;
-    bot.ratingHistory = [{rating: bot.rating}];
-    return bot;
-}
-
-function setupMatchmakingControls() {
-    if (typeof document === 'undefined' || !document) return;
-    let btn = document.getElementById('find-match-btn');
-    if (!btn) {
-        btn = document.createElement('button');
-        btn.id = 'find-match-btn';
-        btn.innerText = 'Find Match (ELO)';
-        btn.className = 'match-btn';
-        document.body.appendChild(btn);
+// Allow manual champion celebration replay
+function showChampionCelebration(championName) {
+    if (!championName) return;
+    let root = document.getElementById('champion-effect-root');
+    if (!root) {
+        root = document.createElement('div');
+        root.id = 'champion-effect-root';
+        document.body.appendChild(root);
     }
-    btn.onclick = playMatchmakingGame;
+    root.innerHTML = '<div class="champion-celebration">🏆 Champion: <b>' + championName + '</b>!</div>';
+    setTimeout(() => { root.innerHTML = ''; }, 4000);
 }
-
-// --- INIT ---
-if (typeof window !== 'undefined' && window.document) {
-    window.addEventListener('DOMContentLoaded', function() {
-        setupPlayer();
-        leaderboard.render();
-        setupProfilePanel();
-        setupMatchmakingControls();
+// On startup, add Tournament tab
+if (typeof window !== 'undefined') {
+    window.addEventListener('DOMContentLoaded', () => {
+        runTetris();
+        // Tournament tab
+        let tab = document.createElement('button');
+        tab.id = 'tournament-tab-btn';
+        tab.innerHTML = '🏆 Tournament';
+        tab.style.position = 'fixed';
+        tab.style.top = '18px';
+        tab.style.right = '18px';
+        tab.style.zIndex = 9999;
+        tab.onclick = function() {
+            initTournamentMode();
+            tab.style.opacity = 0.65;
+        };
+        document.body.appendChild(tab);
     });
-}
-
-// For Node.js test compatibility
-if (typeof module !== 'undefined' && module.exports) {
-    module.exports.Player = Player;
-    module.exports.Leaderboard = Leaderboard;
-    module.exports.setupPlayer = setupPlayer;
-    module.exports.simulateMatch = simulateMatch;
-    module.exports.playMatchmakingGame = playMatchmakingGame;
-    module.exports.updateProfileUI = updateProfileUI;
 }
