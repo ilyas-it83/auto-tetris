@@ -1,9 +1,10 @@
 class Renderer {
-    constructor(gameCanvas, nextCanvas, game) {
+    constructor(gameCanvas, nextCanvases, game) {
         this.gameCanvas = gameCanvas;
-        this.nextCanvas = nextCanvas;
+        // nextCanvases can be an array of canvases or a single canvas (backward compat)
+        this.nextCanvases = Array.isArray(nextCanvases) ? nextCanvases : [nextCanvases];
+        this.nextCtxs = this.nextCanvases.map(c => c ? c.getContext('2d') : null);
         this.gameCtx = gameCanvas.getContext('2d');
-        this.nextCtx = nextCanvas.getContext('2d');
         this.game = game;
         this.blockSize = game.blockSize;
     }
@@ -77,41 +78,51 @@ class Renderer {
         this.gameCtx.globalAlpha = 1.0;
     }
 
-    drawNextPiece() {
-        this.nextCtx.fillStyle = '#000';
-        this.nextCtx.fillRect(0, 0, this.nextCanvas.width, this.nextCanvas.height);
+    drawNextPiece(ctx, canvas, piece) {
+        if (!ctx || !canvas) return;
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        if (!piece) return;
 
-        if (!this.game.nextPiece) return;
-
-        const piece = this.game.nextPiece;
-        const offsetX = (4 - piece.shape[0].length) / 2;
-        const offsetY = (4 - piece.shape.length) / 2;
+        const size = Math.min(
+            Math.floor(canvas.width / (piece.shape[0].length + 1)),
+            Math.floor(canvas.height / (piece.shape.length + 1))
+        );
+        const offsetX = Math.floor((canvas.width / size - piece.shape[0].length) / 2);
+        const offsetY = Math.floor((canvas.height / size - piece.shape.length) / 2);
 
         for (let row = 0; row < piece.shape.length; row++) {
             for (let col = 0; col < piece.shape[row].length; col++) {
                 if (piece.shape[row][col]) {
-                    this.drawBlock(
-                        this.nextCtx,
-                        offsetX + col,
-                        offsetY + row,
-                        piece.color,
-                        30
-                    );
+                    this.drawBlock(ctx, offsetX + col, offsetY + row, piece.color, size);
                 }
             }
         }
+    }
+
+    drawAllNextPieces() {
+        const pieces = this.game.nextPieces || [];
+        this.nextCanvases.forEach((canvas, i) => {
+            this.drawNextPiece(this.nextCtxs[i], canvas, pieces[i] || null);
+        });
     }
 
     render() {
         this.drawGrid();
         this.drawGhost();
         this.drawPiece();
-        this.drawNextPiece();
+        this.drawAllNextPieces();
     }
 
     updateStats() {
-        document.getElementById('score').textContent = this.game.score;
-        document.getElementById('lines').textContent = `Lines: ${this.game.lines}`;
-        document.getElementById('level').textContent = `Level: ${this.game.level}`;
+        const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+        set('score', this.game.score);
+        set('lines', `Lines: ${this.game.lines}`);
+        set('level', `Level: ${this.game.level}`);
+        set('pieces', `Pieces: ${this.game.piecesPlaced || 0}`);
+        const ppm = this.game.getPPM ? this.game.getPPM() : 0;
+        const eff = this.game.getEfficiency ? this.game.getEfficiency() : 0;
+        set('ppm', `PPM: ${ppm || '—'}`);
+        set('efficiency', `Tetris%: ${ppm ? eff + '%' : '—'}`);
     }
 }
