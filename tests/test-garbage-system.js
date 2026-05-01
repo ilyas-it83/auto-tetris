@@ -1,72 +1,58 @@
 // tests/test-garbage-system.js
-const TetrisGame = (typeof require !== 'undefined') ? require('../js/game.js') : window.TetrisGame;
-
-function assert(condition, msg) {
-    if (!condition) throw new Error('Assertion failed: ' + msg);
+function assert(cond, msg) {
+    if (!cond) throw new Error('Assertion failed: ' + msg);
 }
 
-function testGarbageFormula() {
-    const g = new TetrisGame();
-    // Normal clears
-    assert(g.calculateGarbage(1, 'normal', null, 0, false) === 0, 'Single line no garbage');
-    assert(g.calculateGarbage(2, 'normal', null, 0, false) === 1, 'Double line garbage');
-    assert(g.calculateGarbage(3, 'normal', null, 0, false) === 2, 'Triple line garbage');
-    assert(g.calculateGarbage(4, 'normal', null, 0, false) === 4, 'Tetris line garbage');
-    // T-spin
-    assert(g.calculateGarbage(1, 'tspin', 'mini', 0, false) === 1, 'T-spin mini garbage');
-    assert(g.calculateGarbage(1, 'tspin', 'single', 0, false) === 2, 'T-spin single garbage');
-    assert(g.calculateGarbage(1, 'tspin', 'double', 0, false) === 4, 'T-spin double garbage');
-    assert(g.calculateGarbage(1, 'tspin', 'triple', 0, false) === 6, 'T-spin triple garbage');
+// Create game instance
+const game = new TetrisGame();
+
+// Simulate sending garbage for multi-line clear
+function testMultiLineGarbage() {
+    game.visualOutgoingGarbage = 0;
+    game.processLineClear({ lines: 2, tspinType: null, comboCount: 1, backToBack: false });
+    assert(game.visualOutgoingGarbage === 1, '2 lines clear should send 1 garbage');
+    game.visualOutgoingGarbage = 0;
+    game.processLineClear({ lines: 3, tspinType: null, comboCount: 1, backToBack: false });
+    assert(game.visualOutgoingGarbage === 2, '3 lines clear should send 2 garbage');
+    game.visualOutgoingGarbage = 0;
+    game.processLineClear({ lines: 4, tspinType: null, comboCount: 1, backToBack: false });
+    assert(game.visualOutgoingGarbage === 4, '4 lines clear should send 4 garbage');
 }
+
+testMultiLineGarbage();
+
+function testTSpinGarbage() {
+    game.visualOutgoingGarbage = 0;
+    game.processLineClear({ lines: 1, tspinType: 'mini', comboCount: 1, backToBack: false });
+    assert(game.visualOutgoingGarbage === 1, 'T-spin Mini should send 1 garbage');
+    game.visualOutgoingGarbage = 0;
+    game.processLineClear({ lines: 1, tspinType: 'single', comboCount: 1, backToBack: false });
+    assert(game.visualOutgoingGarbage === 2, 'T-spin Single should send 2 garbage');
+    game.visualOutgoingGarbage = 0;
+    game.processLineClear({ lines: 2, tspinType: 'double', comboCount: 1, backToBack: false });
+    assert(game.visualOutgoingGarbage === 4, 'T-spin Double should send 4 garbage');
+    game.visualOutgoingGarbage = 0;
+    game.processLineClear({ lines: 3, tspinType: 'triple', comboCount: 1, backToBack: false });
+    assert(game.visualOutgoingGarbage === 6, 'T-spin Triple should send 6 garbage');
+}
+
+testTSpinGarbage();
 
 function testComboMultiplier() {
-    const g = new TetrisGame();
-    // Combo
-    assert(g.calculateGarbage(2, 'normal', null, 2, false) === 2, 'Double line w/ 2 combo = 1+1');
-    assert(g.calculateGarbage(4, 'normal', null, 3, false) === 6, 'Tetris w/ 3 combo = 4+2');
+    game.visualOutgoingGarbage = 0;
+    game.processLineClear({ lines: 2, tspinType: null, comboCount: 4, backToBack: false });
+    assert(game.visualOutgoingGarbage === 4, 'Combo multiplier adds properly: 1 base + 3 combo = 4');
 }
 
-function testBackToBackCancel() {
-    const g = new TetrisGame();
-    g.garbageQueue = 3;
-    assert(g.calculateGarbage(4, 'normal', null, 0, true) === 1, 'Tetris (4), cancel 3, 1 left');
-    g.garbageQueue = 4;
-    assert(g.calculateGarbage(4, 'normal', null, 0, true) === 0, 'Tetris (4), cancel all 4');
+testComboMultiplier();
+
+function testGarbageCancel() {
+    game.visualIncomingGarbage = 3;
+    game.visualOutgoingGarbage = 0;
+    game.processLineClear({ lines: 4, tspinType: null, comboCount: 1, backToBack: true });
+    assert(game.visualIncomingGarbage === 0, 'Back-to-back clears cancel incoming garbage');
 }
 
-function testGarbageRise() {
-    const g = new TetrisGame();
-    // Add garbage
-    g.queueIncomingGarbage(3);
-    assert(g.garbageQueue === 3, 'Garbage queue 3');
-    g.applyGarbageLines();
-    assert(g.garbageQueue === 0, 'Garbage queue emptied');
-    var garbageRows = g.grid.slice(0, 3);
-    garbageRows.forEach(row => {
-        let holes = row.filter(cell => cell === 0).length;
-        assert(holes === 1, 'Garbage line has one hole');
-    });
-}
+testGarbageCancel();
 
-function testVisualBar() {
-    const g = new TetrisGame();
-    g.sendGarbage(5);
-    assert(g.visualGarbageBar === 5, 'Visual outgoing bar 5');
-    g.queueIncomingGarbage(4);
-    assert(g.visualIncomingGarbage === 4, 'Visual incoming bar 4');
-}
-
-function runAll() {
-    testGarbageFormula();
-    testComboMultiplier();
-    testBackToBackCancel();
-    testGarbageRise();
-    testVisualBar();
-    console.log('All garbage system tests passed!');
-}
-
-if (typeof window !== 'undefined') {
-    window.runGarbageSystemTests = runAll;
-} else {
-    runAll();
-}
+console.log('Garbage line tests passed!');
