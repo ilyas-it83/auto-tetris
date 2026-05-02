@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Tetris SFX Test</title>
+<style>body{background:#111;color:#eee;font-family:sans-serif;padding:25px;} button{padding:8px 16px;margin:8px;}</style>
+</head>
+<body>
+<h2>Tetris SFX Test</h2>
+<p>Click to hear SFX. Adjust SFX volume or toggle SFX using the attached controls in the main UI.</p>
+
+<script src="../js/sfx.js"></script>
+<div style="margin-top:18px;margin-bottom:25px;">
+<button onclick="TetrisSFX.play('rotate')">Piece Rotate</button>
+<button onclick="TetrisSFX.play('move')">Piece Move</button>
+<button onclick="TetrisSFX.play('softdrop')">Soft Drop</button>
+<button onclick="TetrisSFX.play('harddrop')">Hard Drop</button>
+<button onclick="TetrisSFX.play('lineclear1')">Line Clear 1</button>
+<button onclick="TetrisSFX.play('lineclear2')">Line Clear 2</button>
+<button onclick="TetrisSFX.play('lineclear3')">Line Clear 3</button>
+<button onclick="TetrisSFX.play('lineclear4')">Line Clear 4</button>
+<button onclick="TetrisSFX.play('levelup')">Level Up</button>
+<button onclick="TetrisSFX.play('gameover')">Game Over</button>
+<button onclick="TetrisSFX.play('holdswap')">Hold Swap</button>
+<button onclick="TetrisSFX.play('tspin')">T-Spin</button>
+</div>
+<div style="margin-top:14px;background:#191970;padding:18px 15px;width:max-content;border-radius:10px;">
+    <label for="test-sfx-vol">SFX Volume:&nbsp;</label>
+    <input id="test-sfx-vol" type="range" value="70" min="0" max="100" style="width:130px;vertical-align:middle">
+    <span id="test-sfx-vlabel">70</span>%
+    <span style="margin-left:18px;"> <input id="test-sfx-enable" type="checkbox" checked>&nbsp;Enable SFX</span>
+</div>
+<script>
+document.getElementById('test-sfx-vol').addEventListener('input',function(ev){
+    TetrisSFX.setVolume(ev.target.value/100);
+    document.getElementById('test-sfx-vlabel').textContent=ev.target.value;
+});
+document.getElementById('test-sfx-enable').addEventListener('change',function(ev){
+    TetrisSFX.toggle(ev.target.checked);
+});
+</script>
+</body>
+</html>
