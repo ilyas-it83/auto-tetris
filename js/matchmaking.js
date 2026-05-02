@@ -1,6 +1,6 @@
 // matchmaking.js
-(function (root, factory) {
-    // UMD for browser, AMD, Node.js
+// Pure vanilla JS matchmaking/elo system
+(function(root, factory) {
     if (typeof define === 'function' && define.amd) {
         define([], factory);
     } else if (typeof module === 'object' && module.exports) {
@@ -8,138 +8,119 @@
     } else {
         root.Matchmaking = factory();
     }
-}(typeof self !== 'undefined' ? self : (typeof global !== 'undefined' ? global : this), function () {
+}(typeof self !== 'undefined' ? self : (typeof global !== 'undefined' ? global : this), function() {
+    // Queue of player objects waiting for a match
+    var queue = [];
 
-    // --- ELO RATING SYSTEM ---
-    var K_FACTOR_PROVISIONAL = 32;
-    var K_FACTOR_ESTABLISHED = 16;
-    var PROVISIONAL_GAMES = 10;
-    var START_ELO = 1500;
-    
-    /**
-     * Calculate expected score for player given their ELO and opponent's ELO
-     * @param {number} playerELO
-     * @param {number} opponentELO
-     * @returns {number}
-     */
-    function calculateExpected(playerELO, opponentELO) {
-        // Probability player wins
-        return 1 / (1 + Math.pow(10, (opponentELO - playerELO) / 400));
-    }
-    /**
-     * Calculate new ELO after a game
-     * @param {number} oldELO
-     * @param {number} opponentELO
-     * @param {number} result (1 = win, 0 = loss, 0.5 = draw)
-     * @param {boolean} provisional
-     * @param {number} gamesPlayed
-     * @returns {number} new ELO
-     */
-    function calculateNewELO(oldELO, opponentELO, result, provisional, gamesPlayed) {
-        var k = (provisional || gamesPlayed < PROVISIONAL_GAMES) ? K_FACTOR_PROVISIONAL : K_FACTOR_ESTABLISHED;
-        var expected = calculateExpected(oldELO, opponentELO);
-        return Math.round(oldELO + k * (result - expected));
+    // Get K-factor given games played
+    function kFactor(player) {
+        return player.gamesPlayed < 10 ? 32 : 16;
     }
 
-    // --- PLAYER QUEUE ---
-    /**
-     * MatchmakingQueue holds waiting players and matches on ELO proximity
-     */
-    function MatchmakingQueue() {
-        this.waitingPlayers = [];
-        this.matchCallbacks = [];
-        this.baseRange = 200;
-        this.maxWait = 60000; // 60s
-        this.expansionStep = 100;
-        this.maxExpansion = 800; // ±800 max (after 1 min)
+    // Expected score versus opponent
+    function expectedScore(playerELO, oppELO) {
+        return 1 / (1 + Math.pow(10, (oppELO - playerELO) / 400));
     }
-    /**
-     * Enqueue player, callback is called when matched
-     * @param {object} player - must have .rating
-     * @param {function} callback
-     */
-    MatchmakingQueue.prototype.enqueue = function(player, callback) {
-        var now = Date.now ? Date.now() : (new Date()).getTime();
-        this.waitingPlayers.push({player: player, time: now, range: this.baseRange});
-        this.matchCallbacks.push(callback);
-        this.tryMatch();
-    };
-    /**
-     * Try to match players in queue: closest ELOs within range get paired
-     */
-    MatchmakingQueue.prototype.tryMatch = function() {
-        if (this.waitingPlayers.length < 2) return;
-        // Find closest pairs within range
-        for (var i = 0; i < this.waitingPlayers.length; i++) {
-            var pA = this.waitingPlayers[i];
-            for (var j = i + 1; j < this.waitingPlayers.length; j++) {
-                var pB = this.waitingPlayers[j];
-                var diff = Math.abs(pA.player.rating - pB.player.rating);
-                var maxRange = Math.max(pA.range, pB.range);
-                if (diff <= maxRange) {
-                    // Matched
-                    var cbA = this.matchCallbacks[i];
-                    var cbB = this.matchCallbacks[j];
-                    var playerA = pA.player;
-                    var playerB = pB.player;
-                    // Remove both entries: highest index first
-                    this.waitingPlayers.splice(j, 1);
-                    this.waitingPlayers.splice(i, 1);
-                    this.matchCallbacks.splice(j, 1);
-                    this.matchCallbacks.splice(i, 1);
-                    // Notify both
-                    if (typeof cbA === 'function') cbA(playerA, playerB);
-                    if (typeof cbB === 'function') cbB(playerB, playerA);
-                    // Only match one pair at a time
+
+    // Calculate new rating
+    function calcNewRating(player, opponent, result /* 1 = win, 0 = loss, 0.5 = draw */) {
+        var k = kFactor(player);
+        var exp = expectedScore(player.rating, opponent.rating);
+        return Math.round(player.rating + k * (result - exp));
+    }
+
+    // Update player ratings after a single match
+    function updateRatings(playerA, playerB, resultA /* 1 = win, 0 = loss, 0.5 = draw */) {
+        var oldRatingA = playerA.rating;
+        var oldRatingB = playerB.rating;
+        var newA = calcNewRating(playerA, playerB, resultA);
+        var newB = calcNewRating(playerB, playerA, 1-resultA);
+        playerA.ratingHistory = playerA.ratingHistory || [{rating: oldRatingA}];
+        playerB.ratingHistory = playerB.ratingHistory || [{rating: oldRatingB}];
+        playerA.rating = newA;
+        playerB.rating = newB;
+        playerA.ratingHistory.push({rating:newA});
+        playerB.ratingHistory.push({rating:newB});
+        playerA.gamesPlayed = (playerA.gamesPlayed||0) + 1;
+        playerB.gamesPlayed = (playerB.gamesPlayed||0) + 1;
+        if (playerA.gamesPlayed >= 10) playerA.isProvisional = false;
+        if (playerB.gamesPlayed >= 10) playerB.isProvisional = false;
+        playerA.matchHistory = playerA.matchHistory || [];
+        playerB.matchHistory = playerB.matchHistory || [];
+        playerA.matchHistory.push({opponent:playerB.name, result:resultA, old:oldRatingA, new:newA, ts:Date.now()});
+        playerB.matchHistory.push({opponent:playerA.name, result:1-resultA, old:oldRatingB, new:newB, ts:Date.now()});
+    }
+
+    // ENQUEUE: Add player to matchmaking queue; returns opponent if matched
+    function enqueue(player, onMatched) {
+        // Only enqueue if not already in queue
+        if (queue.find(q=>q.player.id===player.id)) return;
+        var ratingRange = 200;
+        var waitTime = 0;
+        var waitStart = Date.now();
+        var foundMatch = false;
+        var expandDelay = 15000; // expand range every 15s up to max 1000
+        function tryMatch() {
+            if (foundMatch) return;
+            var range = ratingRange + Math.floor((Date.now()-waitStart)/expandDelay)*200;
+            range = Math.min(range, 1000);
+            for (var i=0; i<queue.length; ++i) {
+                var other = queue[i].player;
+                var diff = Math.abs(player.rating-other.rating);
+                if (player.id!==other.id && diff<=range) {
+                    foundMatch = true;
+                    var otherOnMatched = queue[i].onMatched;
+                    queue.splice(i,1);
+                    if (onMatched) onMatched(other);
+                    if (otherOnMatched) otherOnMatched(player);
                     return;
                 }
             }
-        }
-    };
-    /**
-     * Expands ELO search range for waiting players over time
-     * Should be called periodically (e.g. setInterval)
-     */
-    MatchmakingQueue.prototype.tick = function() {
-        var now = Date.now ? Date.now() : (new Date()).getTime();
-        var totalExpansions = Math.floor((this.maxExpansion - this.baseRange) / this.expansionStep);
-        for (var i = 0; i < this.waitingPlayers.length; i++) {
-            var wp = this.waitingPlayers[i];
-            var waited = now - wp.time;
-            var expansions = Math.floor(waited / (this.maxWait / totalExpansions));
-            var range = this.baseRange + expansions * this.expansionStep;
-            if (range > this.maxExpansion) range = this.maxExpansion;
-            this.waitingPlayers[i].range = range;
-        }
-        this.tryMatch();
-    };
-
-    // --- Periodic tick (browser only) ---
-    if (typeof window !== 'undefined' && typeof window.setInterval === 'function') {
-        setInterval(function () {
-            if (window.Matchmaking && window.Matchmaking.queue) {
-                window.Matchmaking.queue.tick();
+            // Not found, check timeout
+            if (Date.now()-waitStart > 60000) {
+                // Cancel queue after 60s
+                if (onMatched) onMatched(null);
+                return;
             }
-        }, 1000);
+            setTimeout(tryMatch, 250);
+        }
+        queue.push({player:player, onMatched:onMatched});
+        tryMatch();
     }
 
-    // --- LEADERBOARD HELPERS ---
-    /**
-     * Sort array of players by rating, descending
-     * @param {Array} players
-     * @returns {Array} sorted copy
-     */
+    // Remove player from queue
+    function dequeue(playerId) {
+        for (var i=0; i<queue.length; ++i) {
+            if (queue[i].player.id === playerId) {
+                queue.splice(i,1);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Get leaderboard (sorted array of players)
     function getLeaderboard(players) {
-        return players.slice().sort(function(a, b){ return b.rating - a.rating; });
+        return players.slice().sort(function(a,b){return b.rating-a.rating;});
     }
 
-    // --- EXPORT ---
+    // Get recent history for player (last 10)
+    function getRecentMatches(player) {
+        if (!player.matchHistory) return [];
+        return player.matchHistory.slice(-10).reverse();
+    }
+
+    // Public API
     return {
-        calculateExpected: calculateExpected,
-        calculateNewELO: calculateNewELO,
-        MatchmakingQueue: MatchmakingQueue,
+        enqueue: enqueue,
+        dequeue: dequeue,
+        updateRatings: updateRatings,
+        calcNewRating: calcNewRating,
+        expectedScore: expectedScore,
+        kFactor: kFactor,
         getLeaderboard: getLeaderboard,
-        START_ELO: START_ELO,
-        PROVISIONAL_GAMES: PROVISIONAL_GAMES
-    };
+        getRecentMatches: getRecentMatches,
+        // For testing/exposing queue
+        __queue: function() { return queue.map(q=>q.player.name); }
+    }
 }));
