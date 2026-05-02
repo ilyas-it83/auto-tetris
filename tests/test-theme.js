@@ -1,58 +1,39 @@
-// tests/test-theme.js
+// Simple tests for theme.js
+function assert(cond, msg) { if (!cond) throw new Error('FAIL: '+msg); }
+
 (function() {
-    function assert(cond, msg) {
-        if (!cond) throw new Error('ASSERT FAIL: ' + msg);
-    }
-    var TetrisTheme;
-    if (typeof window !== 'undefined' && window.TetrisTheme) {
-        TetrisTheme = window.TetrisTheme;
-    } else if (typeof require !== 'undefined') {
-        try {
-            TetrisTheme = require(__dirname + '/../js/theme.js');
-        } catch(e) {
-            try {
-                TetrisTheme = require(__dirname + '/../js/theme.js');
-            } catch(e2) {
-                TetrisTheme = null;
-            }
-        }
-    } else {
-        TetrisTheme = null;
-    }
-    if (!TetrisTheme) {
-        console.error('TetrisTheme module not found');
-        return;
-    }
-    console.log('Testing TetrisTheme...');
-    // Test: preset theme names and shapes
-    var classic = TetrisTheme.PRESET_THEMES.Classic;
-    assert(classic.pieceColors.I === '#00f0f0', 'Classic I color correct');
-    assert(classic.boardBg === '#000000', 'Classic board bg correct');
-    // Test: save and retrieve custom
-    var cust = {
-        name: 'UnitTest',
-        pieceColors: {
-            I: '#010101', O: '#020202', T: '#030303', S: '#040404', Z: '#050505', J: '#060606', L: '#070707'
-        },
-        boardBg: '#ffffff',
-        boardFg: '#888888'
+    // Confirm global exists
+    assert(typeof TetrisTheme !== 'undefined', 'TetrisTheme is defined');
+    // Preset themes
+    const presets = TetrisTheme.presetThemes();
+    assert(presets.Classic.I === '#00f0f0', 'Classic theme I piece correct');
+    // Custom theme apply
+    const custom = {
+        name: 'MyCustom',
+        boardBg: '#123456',
+        boardFg: '#ffffff',
+        I: '#111111',
+        J: '#222222',
+        L: '#333333',
+        O: '#444444',
+        S: '#555555',
+        T: '#666666',
+        Z: '#777777',
+        ghost: '#888888',
     };
-    TetrisTheme.saveCustomTheme('UnitTest', cust);
-    var out = TetrisTheme.getSavedThemes();
-    assert(out.UnitTest, 'Custom theme saved');
-    assert(out.UnitTest.pieceColors.S === '#040404', 'Custom piece color correct');
-    TetrisTheme.removeCustomTheme('UnitTest');
-    out = TetrisTheme.getSavedThemes();
-    assert(!out.UnitTest, 'Custom theme removed');
-    // Test: setTheme & currentTheme
-    TetrisTheme.setTheme(TetrisTheme.PRESET_THEMES['Neon'], 'Neon');
-    assert(TetrisTheme.currentTheme().name === 'Neon', 'Theme switches properly');
-    // Test: color hex conversion
-    assert(/^#[0-9a-f]{6}$/i.test(TetrisTheme.toColorHex('red')), 'Color conversion works');
-    // Test: openThemeEditor runs (DOM required)
-    if (typeof document !== 'undefined') {
-        TetrisTheme.openThemeEditor();
-        console.log('Theme editor opened (check UI)');
-    }
-    console.log('All TetrisTheme tests passed.');
+    TetrisTheme.applyTheme(custom);
+    const t = TetrisTheme.currentTheme();
+    assert(t.I === '#111111', 'Set custom theme I piece');
+    // Export/import JSON
+    const json = TetrisTheme.exportThemeJSON();
+    assert(json.includes('MyCustom'), 'Export JSON includes name');
+    assert(TetrisTheme.importThemeFromJSON(json) === true, 'Import theme from JSON works');
+    // Export/import code
+    const code = TetrisTheme.exportThemeCode();
+    assert(typeof code === 'string' && code.startsWith('TETR_THEME_'), 'Export theme code begins with prefix');
+    assert(TetrisTheme.importThemeFromCode(code) === true, 'Import theme by code works');
+    // Reset default
+    TetrisTheme.resetToDefault();
+    assert(TetrisTheme.currentTheme().name === 'Classic', 'Reset to default theme works');
+    console.log('test-theme.js: All theme tests passed.');
 })();
