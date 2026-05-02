@@ -1,37 +1,39 @@
-// Simple test for theme.js
-function assert(val, msg){ if(!val) throw new Error(msg||(val+' is false')); }
-
-(function(){
-    var theme = {
-        name: 'Test',
-        boardBg: '#445532',
-        boardFg: '#932a77',
-        pieces: {
-            I:'#123456', O:'#abcdef', T:'#0a0a0a', S:'#bbbbbb', Z:'#cccccc', J:'#ddd', L:'#eee'
-        }
+// tests/theme.test.js
+const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
+function testThemeModule(themeMod) {
+    // Presets
+    let presets = themeMod.allPresets();
+    assert(Array.isArray(presets), 'Presets should be an array');
+    assert(presets.find(t => t.id === 'classic'), 'Must have classic preset');
+    // Export/import round-trip
+    let preset = presets[0];
+    let json = themeMod.exportTheme(preset);
+    let copy = JSON.parse(json);
+    assert(copy.pieces.I === preset.pieces.I, 'Exported theme pieces matches');
+    // Import custom theme
+    let custom = {
+        id: 'custom',
+        name: 'Custom',
+        pieces: { I: '#555',O:'#666',T:'#777',S:'#888',Z:'#999',J:'#aaa',L:'#bbb' },
+        boardBg: '#f1f2f1',
+        boardFg: '#222'
     };
-    // Validation
-    assert(TetrisTheme.currentTheme(), 'Theme loaded');
-    assert(TetrisTheme.presets && Array.isArray(TetrisTheme.presets), 'Presets exists');
-    assert(TetrisTheme.getPieceTypes().indexOf('I')!==-1, 'I-piece present');
-    // Set custom theme
-    TetrisTheme.setCustomTheme(theme, false);
-    var loaded = TetrisTheme.currentTheme();
-    assert(loaded.name === 'Test', 'Set custom theme works');
-    // Export/import
-    var json = TetrisTheme.exportTheme();
-    assert(json.indexOf('boardBg')!==-1, 'Export theme has keys');
-    var imp = TetrisTheme.importTheme(json);
-    assert(imp, 'Import theme returns true');
-    // Reset
-    TetrisTheme.resetTheme();
-    assert(TetrisTheme.currentTheme().name !== 'Test', 'Reset theme works');
-    // Save/load localStorage (only in browser)
-    if(typeof window!=='undefined' && window.localStorage){
-        TetrisTheme.setCustomTheme(theme, true);
-        var t2 = JSON.parse(window.localStorage.getItem('tetris_custom_theme_v1'));
-        assert(t2 && t2.name === 'Test','Theme saved to localStorage');
-        TetrisTheme.resetTheme();
-    }
-    console.log('Theme test: OK');
-})();
+    assert(themeMod.importTheme(JSON.stringify(custom)) === true, 'Custom theme import returns true');
+    // Theme switching
+    themeMod.setTheme('classic');
+    assert(themeMod.currentTheme().id === 'classic', 'Theme should switch to classic');
+    themeMod.setTheme('custom', custom);
+    assert(themeMod.currentTheme().id === 'custom', 'Theme should switch to custom');
+    themeMod.resetTheme();
+    assert(themeMod.currentTheme().id === 'classic', 'Theme should reset to classic');
+}
+if (typeof window === 'undefined') {
+    // Node.js/CommonJS
+    const theme = require('../js/theme.js');
+    testThemeModule(theme);
+    console.log('theme.test.js: All tests passed.');
+} else {
+    // In browser (manual run)
+    testThemeModule(window.TetrisTheme);
+    document.body.insertAdjacentHTML('beforeend', '<div style="color:lime">theme.test.js: All tests passed.</div>');
+}
