@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Tournament Bracket System Test</title>
+  <style>body { font-family: monospace; background: #222; color: #eee; }</style>
+</head>
+<body>
+  <h2>Test: Tournament Bracket System (Browser Environment)</h2>
+  <div id="test-results"></div>
+  <script>
+  // Minimal test assertion utility
+  function assert(condition, msg) {
+    if (!condition) throw new Error('Assertion failed: ' + msg);
+  }
+  function test(name, fn) {
+    try {
+      fn();
+      log(name, true);
+    } catch(e) {
+      log(name, false, e.message);
+    }
+  }
+  function log(name, success, error) {
+    const div = document.getElementById('test-results');
+    const res = document.createElement('div');
+    res.style.color = success ? '#0c0' : '#c00';
+    res.textContent = `${success ? '✔' : '✗'} ${name}` + (error? ': ' + error : '');
+    div.appendChild(res);
+  }
+  // Load the required source files with <script>
+  function src(url, cb) {
+    var s = document.createElement('script');
+    s.src = url; s.onload = cb; document.body.appendChild(s);
+  }
+  // Chain-load sources needed for Tournament (order matters)
+  src('../js/game.js', function() {
+    src('../js/matchmaking.js', function() {
+      src('../js/tournament.js', function() {
+        runTests();
+      });
+    });
+  });
+  // Test suite
+  function runTests() {
+    test('Tournament constructor works', function() {
+      let cfg = { players: [{id:'1',name:'A'},{id:'2',name:'B'}], size:2, bestOf:1, admin:null, name:'T', seedByElo:false };
+      let t = new Tournament(cfg);
+      assert(t.config.name === 'T', 'Tournament name');
+      assert(t.players.length === 2, 'Players length');
+    });
+    test('Tournament seeding creates matches', function() {
+      let cfg = { players: [{id:'x',name:'X'},{id:'y',name:'Y'},{id:'z',name:'Z'},{id:'w',name:'W'}], size:4, bestOf:1, admin:null, name:'SeedTest', seedByElo:true };
+      let t = new Tournament(cfg);
+      t.seedPlayers();
+      assert(t.bracket.length === 2, 'Two matches in Round 1');
+      assert(typeof t.bracket[0].id === 'number' || typeof t.bracket[0].id === 'string', 'Match has id');
+    });
+    test('Advancing tournament progresses bracket', function() {
+      let cfg = { players: [{id:'a',name:'A'},{id:'b',name:'B'},{id:'c',name:'C'},{id:'d',name:'D'}], size:4, bestOf:1, admin:null, name:'AdvTest', seedByElo:false };
+      let t = new Tournament(cfg);
+      t.seedPlayers();
+      // Simulate winners
+      t.onMatchComplete(t.bracket[0], t.players[0]);
+      t.onMatchComplete(t.bracket[1], t.players[2]);
+      let nextMatches = t.bracket.filter(m => m.round === 2);
+      assert(nextMatches.length === 1, 'Exactly one final match');
+      assert(nextMatches[0].players.length === 2, 'Final has two players');
+    });
+    // No Node.js required for these tests, only browser
+  }
+  </script>
+</body>
+</html>
