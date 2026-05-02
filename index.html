@@ -23,22 +23,50 @@
                     <h3>Stats</h3>
                     <div id="lines">Lines: 0</div>
                     <div id="level">Level: 1</div>
+                    <div id="max-combo">Max Combo: 0</div>
+                </div>
+                <div class="combo-box">
+                    <h3>Combo</h3>
+                    <div id="combo">0</div>
                 </div>
                 <div class="controls">
                     <button id="start-btn">Start AI</button>
                     <button id="pause-btn">Pause</button>
                     <button id="reset-btn">Reset</button>
+                    <button id="open-theme-btn" type="button">Themes</button>
                 </div>
             </div>
             <div class="game-container">
                 <canvas id="game-canvas" width="300" height="600"></canvas>
+                <div id="combo-effect" style="display:none"></div>
+            </div>
+        </div>
+        <div id="theme-modal" class="theme-modal hidden">
+            <div class="theme-modal-content">
+                <span class="close-theme-modal">&times;</span>
+                <h2>Custom Theme</h2>
+                <div id="theme-gallery"></div>
+                <div id="custom-theme-controls"></div>
+                <div id="theme-actions">
+                    <button id="theme-save-btn">Save</button>
+                    <button id="theme-reset-btn">Reset</button>
+                    <button id="theme-import-btn">Import</button>
+                    <button id="theme-export-btn">Export</button>
+                    <button id="theme-share-btn">Share Code</button>
+                </div>
+                <div id="theme-preview-label">Preview:</div>
+                <div id="theme-preview-board"></div>
+                <textarea id="theme-json-textarea" class="hidden" rows="4" cols="42" readonly></textarea>
+                <input type="file" id="theme-file-input" style="display:none" accept="application/json">
             </div>
         </div>
     </div>
-    
+    <audio id="combo-sound" src="js/combo.mp3" preload="auto"></audio>
     <script src="js/game.js"></script>
     <script src="js/ai-player.js"></script>
     <script src="js/renderer.js"></script>
+    <script src="js/theme.js"></script>
+    <script src="js/tournament.js"></script>
     <script src="js/main.js"></script>
 </body>
 </html>
