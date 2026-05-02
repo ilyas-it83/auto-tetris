@@ -17,7 +17,7 @@
             return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
         };
     }
-    // Do NOT export mulberry32 if running in browser (test runner may use Node.js)
+    // Export mulberry32 for Node tests and browser
     if (typeof module !== 'undefined' && module.exports) {
         module.exports.mulberry32 = mulberry32;
     } else if (typeof window !== 'undefined') {
@@ -39,20 +39,20 @@
             this.paused = false;
 
             // --- Combo System ---
-            this.comboCounter = 0;          // Current combo count
-            this.maxCombo = 0;              // Max combo achieved during this game
-            this.comboScoreTable = [0, 50, 100, 150]; // Combo 1:50, 2:100, 3+:150
-            this.comboMilestones = [2, 3, 5, 10]; // For visual/audio effects
-            this.comboMilestoneReached = false; // For milestone fx
-            this.comboEffectTimer = 0;     // For effect animation
+            this.comboCounter = 0;
+            this.maxCombo = 0;
+            this.comboScoreTable = [0, 50, 100, 150];
+            this.comboMilestones = [2, 3, 5, 10];
+            this.comboMilestoneReached = false;
+            this.comboEffectTimer = 0;
             this.comboEffectType = '';
-            this.comboGarbage = 0;   // Outgoing garbage to send for multiplayer
+            this.comboGarbage = 0;
             this.lastMoveClearedLines = false;
             this.comboActive = false;
             this.comboDisplayText = '';
             this.comboDisplayTimer = 0;
 
-            // --- Garbage system, etc. ---
+            // --- Garbage system ---
             this.pendingIncomingQueue = [];
             this.pendingIncomingGarbage = 0;
             this.visualIncomingGarbage = 0;
@@ -71,141 +71,193 @@
             this.lastClearWasTetrisOrTspin = false;
             this.comboMultiplier = 0;
             this.garbageHoleSeed = 42;
-            this.garbagePRNG = mulberry32(this.garbageHoleSeed);
-            this.incomingGarbageBar = 0;
-            this.visualGarbageBarValue = 0;
-            this.visualGarbageRiseAnimation = false;
-            this.visualGarbageRiseRows = [];
         }
 
         createGrid() {
             let grid = [];
-            for (let r = 0; r < this.rows; r++) {
-                const row = new Array(this.cols).fill(0);
-                grid.push(row);
+            for (let i = 0; i < this.rows; i++) {
+                grid.push(new Array(this.cols).fill(0));
             }
             return grid;
         }
 
-        // Accepts the number of lines cleared
-        onLinesCleared(lineCount) {
-            // --- Combo Logic ---
-            if (lineCount > 0) {
-                if (!this.lastMoveClearedLines) {
-                    this.comboCounter = 1;
-                } else {
-                    this.comboCounter++;
+        // Piece templates
+        getPieceTemplates() {
+            // Colors: 'I', 'O', 'T', 'S', 'Z', 'J', 'L'
+            return [
+                {
+                    name: 'I', color: '#00ffff', shape: [
+                        [0,0,0,0],
+                        [1,1,1,1],
+                        [0,0,0,0],
+                        [0,0,0,0]
+                    ]
+                },
+                {
+                    name: 'O', color: '#ffff00', shape: [
+                        [1,1],
+                        [1,1]
+                    ]
+                },
+                {
+                    name: 'T', color: '#8000ff', shape: [
+                        [0,1,0],
+                        [1,1,1],
+                        [0,0,0]
+                    ]
+                },
+                {
+                    name: 'S', color: '#00ff00', shape: [
+                        [0,1,1],
+                        [1,1,0],
+                        [0,0,0]
+                    ]
+                },
+                {
+                    name: 'Z', color: '#ff0000', shape: [
+                        [1,1,0],
+                        [0,1,1],
+                        [0,0,0]
+                    ]
+                },
+                {
+                    name: 'J', color: '#0000ff', shape: [
+                        [1,0,0],
+                        [1,1,1],
+                        [0,0,0]
+                    ]
+                },
+                {
+                    name: 'L', color: '#ffa500', shape: [
+                        [0,0,1],
+                        [1,1,1],
+                        [0,0,0]
+                    ]
                 }
-                this.comboActive = true;
-                if (this.comboCounter > this.maxCombo) {
-                    this.maxCombo = this.comboCounter;
-                }
-                this.lastMoveClearedLines = true;
-                // Combo points
-                let comboAward = 0;
-                if (this.comboCounter === 1) comboAward = this.comboScoreTable[1];
-                else if (this.comboCounter === 2) comboAward = this.comboScoreTable[2];
-                else if (this.comboCounter >= 3) comboAward = this.comboScoreTable[3];
-                this.score += comboAward;
+            ];
+        }
 
-                this.comboDisplayText = this.comboCounter === 1 ? '+50 combo!' : (
-                    this.comboCounter === 2 ? '+100 combo!'
-                    : `+${150} combo! Combo x${this.comboCounter}`
-                );
-                this.comboDisplayTimer = 40; // frames
+        randomPiece() {
+            // Use Math.random for browser, mulberry32 for Node (can be patched in tests)
+            let templates = this.getPieceTemplates();
+            let idx = Math.floor((this.mulberry ? this.mulberry() : Math.random()) * templates.length);
+            let tpl = templates[idx];
+            let shape = JSON.parse(JSON.stringify(tpl.shape));
+            let color = tpl.color;
+            let x = Math.floor((this.cols - shape[0].length) / 2);
+            let y = 0;
+            return {
+                name: tpl.name,
+                shape,
+                color,
+                x,
+                y,
+                rotation: 0
+            };
+        }
 
-                // Play SFX for combo milestones
-                if (typeof document !== 'undefined') {
-                    if (this.comboMilestones.includes(this.comboCounter)) {
-                        let audio = document.getElementById('combo-sound');
-                        if (audio) {
-                            audio.currentTime = 0;
-                            audio.play();
-                        }
-                        // Visually pop
-                        let ce = document.getElementById('combo-effect');
-                        if (ce) {
-                            ce.textContent = `COMBO x${this.comboCounter}!`;
-                            ce.style.display = 'block';
-                            ce.classList.remove('combo-pop');
-                            // force reflow
-                            ce.offsetWidth;
-                            ce.classList.add('combo-pop');
-                            setTimeout(function() { ce.style.display = 'none'; }, 800);
+        spawnPiece() {
+            if (!this.nextPiece) this.nextPiece = this.randomPiece();
+            this.currentPiece = this.nextPiece;
+            this.nextPiece = this.randomPiece();
+        }
+
+        collision(dx = 0, dy = 0) {
+            if (!this.currentPiece || !this.currentPiece.shape) return true;
+            let { shape, x, y } = this.currentPiece;
+            for (let row = 0; row < shape.length; row++) {
+                for (let col = 0; col < shape[row].length; col++) {
+                    if (shape[row][col]) {
+                        let px = x + col + dx;
+                        let py = y + row + dy;
+                        if (
+                            px < 0 || px >= this.cols ||
+                            py < 0 || py >= this.rows ||
+                            this.grid[py] && this.grid[py][px]
+                        ) {
+                            return true;
                         }
                     }
                 }
+            }
+            return false;
+        }
 
-                // --- Multiplayer: combo garbage ---
-                if (this.isMultiplayer) {
-                    let extraGarbage = Math.floor(this.comboCounter / 2);  // 1 per 2 combo (rounded down)
-                    if (extraGarbage > 0) {
-                        this.sendComboGarbage(extraGarbage);
+        rotate(dir = 1) {
+            // Basic rotation
+            if (!this.currentPiece || !this.currentPiece.shape) return;
+            let shape = this.currentPiece.shape;
+            let N = shape.length;
+            let newShape = Array.from({ length: N }, () => Array(N).fill(0));
+            for (let row = 0; row < N; row++) {
+                for (let col = 0; col < N; col++) {
+                    if (dir === 1) {
+                        newShape[col][N - 1 - row] = shape[row][col];
+                    } else {
+                        newShape[N - 1 - col][row] = shape[row][col];
                     }
                 }
-            } else {
-                // Combo breaks (if the previous move was part of a combo)
-                if (this.comboActive) {
-                    this.comboActive = false;
-                }
-                if (this.comboCounter > 0 && this.lastMoveClearedLines) {
-                    // The last move cleared lines, but now the player missed a clear and broke the combo
-                    this.comboCounter = 0;
-                    this.comboDisplayText = '';
-                    this.comboDisplayTimer = 0;
-                }
-                this.lastMoveClearedLines = false;
+            }
+            // Check collision
+            let oldShape = this.currentPiece.shape;
+            this.currentPiece.shape = newShape;
+            if (this.collision()) {
+                this.currentPiece.shape = oldShape;
             }
         }
 
-        // Called when a piece is locked in place
-        onPiecePlaced(linesCleared) {
-            // Called whenever a piece is fixed
-            this.onLinesCleared(linesCleared);
+        dropPiece() {
+            if (!this.currentPiece) return;
+            while (!this.collision(0, 1)) {
+                this.currentPiece.y++;
+            }
+            this.placePiece();
         }
 
-        sendComboGarbage(amount) {
-            // Outgoing garbage for multiplayer, triggered by combo
-            // For real multiplayer, would hook to send-event mechanism
-            this.garbageNotify.sent += amount;
-            this.visualOutgoingGarbage += amount;
-            // This is just a placeholder for integration with multiplayer systems
-        }
-
-        getComboCount() {
-            return this.comboCounter;
-        }
-
-        getMaxCombo() {
-            return this.maxCombo;
-        }
-
-        getComboDisplayText() {
-            return this.comboDisplayText;
-        }
-
-        getComboDisplayTimer() {
-            return this.comboDisplayTimer;
-        }
-
-        updateComboDisplay() {
-            if (this.comboDisplayTimer > 0) {
-                this.comboDisplayTimer--;
-                if (this.comboDisplayTimer === 0) {
-                    this.comboDisplayText = '';
-                    var ce = (typeof document !== 'undefined') ? document.getElementById('combo-effect') : null;
-                    if (ce) ce.style.display = 'none';
+        placePiece() {
+            if (!this.currentPiece) return;
+            let { shape, x, y, color } = this.currentPiece;
+            for (let row = 0; row < shape.length; row++) {
+                for (let col = 0; col < shape[row].length; col++) {
+                    if (shape[row][col]) {
+                        let px = x + col;
+                        let py = y + row;
+                        if (py >= 0 && py < this.rows && px >= 0 && px < this.cols) {
+                            this.grid[py][px] = color;
+                        }
+                    }
                 }
+            }
+            this.handleLineClear();
+            this.spawnPiece();
+            if (this.collision()) {
+                this.gameOver = true;
             }
         }
 
-        // Score accessor for renderer/main
-        getScore() {
-            return this.score;
+        handleLineClear() {
+            let linesCleared = 0;
+            for (let row = 0; row < this.rows; row++) {
+                if (this.grid[row].every(cell => cell)) {
+                    this.grid.splice(row, 1);
+                    this.grid.unshift(new Array(this.cols).fill(0));
+                    linesCleared++;
+                }
+            }
+            if (linesCleared > 0) {
+                this.lines += linesCleared;
+                this.score += linesCleared * 100;
+            }
         }
+    }
 
-        // ... The rest of the game logic, board, pieces, collision, scoring, etc ...
-        // ... Maintain backward compatibility ...
+    // Node test export
+    if (typeof module !== 'undefined' && module.exports) {
+        module.exports.TetrisGame = TetrisGame;
+    }
+    // Browser global
+    if (typeof window !== 'undefined') {
+        window.TetrisGame = TetrisGame;
     }
 
     return TetrisGame;
