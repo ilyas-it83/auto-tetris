@@ -7,9 +7,10 @@
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+    <a href="#main-content" class="skip-link" tabindex="0">Skip to main content</a>
     <div class="container">
         <h1>Auto-Playing Tetris</h1>
-        <div class="game-wrapper">
+        <div class="game-wrapper" id="main-content" tabindex="-1">
             <div class="info-panel">
                 <div class="score-box">
                     <h3>Score</h3>
@@ -17,7 +18,7 @@
                 </div>
                 <div class="next-box">
                     <h3>Next Piece</h3>
-                    <canvas id="next-canvas" width="120" height="120"></canvas>
+                    <canvas id="next-canvas" width="120" height="120" aria-label="Next piece" tabindex="0"></canvas>
                 </div>
                 <div class="stats-box">
                     <h3>Stats</h3>
@@ -29,17 +30,37 @@
                     <h3>Combo</h3>
                     <div id="combo">0</div>
                 </div>
-                <div class="controls">
+                <div class="controls" role="group" aria-label="Game Controls">
                     <button id="start-btn">Start AI</button>
                     <button id="pause-btn">Pause</button>
                     <button id="reset-btn">Reset</button>
                 </div>
                 <div id="leaderboard-panel" class="leaderboard-panel"></div>
                 <div id="tournament-admin" class="tournament-admin-panel"></div>
+                <section id="shortcut-help" class="visually-hidden" aria-live="polite">
+                    <h2>Keyboard Shortcuts</h2>
+                    <ul>
+                        <li>Arrow keys: Movement</li>
+                        <li>Space: Hard drop</li>
+                        <li>C/Shift: Hold piece</li>
+                        <li>P/Esc: Pause</li>
+                        <li>R: Restart</li>
+                        <li>Tab: Navigate UI</li>
+                        <li>Enter/Space: Activate buttons</li>
+                    </ul>
+                </section>
+                <button id="show-shortcuts-btn" aria-controls="shortcut-help" aria-expanded="false" tabindex="0">Show Keyboard Shortcuts</button>
             </div>
             <div class="game-container">
-                <canvas id="game-canvas" width="300" height="600"></canvas>
+                <canvas id="game-canvas" width="300" height="600" aria-label="Game board" tabindex="0"></canvas>
                 <div id="combo-effect" style="display:none"></div>
+                <div id="modal-overlay" class="modal-overlay" tabindex="-1" aria-modal="true" aria-hidden="true" style="display:none;">
+                    <div class="modal" role="dialog" aria-labelledby="modal-title" aria-describedby="modal-desc">
+                        <h2 id="modal-title">Pause</h2>
+                        <div id="modal-desc">Game is paused.<br>Press <b>Esc</b> or this button to resume.</div>
+                        <button id="close-modal-btn">Resume</button>
+                    </div>
+                </div>
             </div>
         </div>
         <div id="player-profile" class="player-profile"></div>
@@ -53,6 +74,7 @@
     <script src="js/tournament.js"></script>
     <script src="js/matchmaking.js"></script>
     <script src="js/main.js"></script>
+    <script src="js/accessibility.js"></script>
     <script>
         // Tournament init
         window.tournamentConfig = {
