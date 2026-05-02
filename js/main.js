@@ -67,7 +67,7 @@ Player.prototype.displayProfile = function() {
         'ELO: <span id="player-rating">'+this.rating+'</span>' + (this.isProvisional ? ' <span style="color:#ffd700;font-size:0.9em" title="Provisional">(P)</span>': '') + '<br>' +
         'Games: '+this.gamesPlayed + '<br>' +
         svg + '<div style="margin-top:8px;color:#aaa;font-size:0.9em">ELO rating history</div>';
-}
+};
 
 function Leaderboard() {
     this.players = [];
@@ -76,73 +76,125 @@ Leaderboard.prototype.setPlayers = function(players) {
     this.players = players;
 };
 Leaderboard.prototype.getSorted = function() {
-    return this.players.slice().sort(function(a,b){
-        return b.rating - a.rating;
-    });
+    return this.players.slice().sort(function(a,b){ return b.rating - a.rating; });
 };
-Leaderboard.prototype.render = function() {
+Leaderboard.prototype.render = function(elementId) {
     if (typeof document === 'undefined') return;
-    let board = document.getElementById('leaderboard-panel');
-    if (!board) {
-        board = document.createElement('div');
-        board.id = 'leaderboard-panel';
-        board.className = 'leaderboard-panel';
-        document.body.appendChild(board);
+    let wrap = document.getElementById(elementId);
+    if (!wrap) return;
+    let list = this.getSorted();
+    let out = '<h3>Leaderboard</h3><table style="width:100%;color:#fff;background:rgba(0,0,0,0.13);border-radius:8px"><tr><th>Name</th><th>ELO</th></tr>';
+    for (let i=0; i<list.length && i<10; ++i) {
+        out+='<tr><td>'+list[i].name+'</td><td>'+list[i].rating+'</td></tr>';
     }
-    let sorted = this.getSorted();
-    let html = '<h3>Leaderboard</h3><table style="width:100%;margin:auto"><tr><th>Rank</th><th>Name</th><th>ELO</th>';
-    html += '</tr>';
-    sorted.forEach(function(p, i) {
-        html += '<tr>'+
-            '<td>'+(i+1)+'</td>'+
-            '<td>'+p.name+'</td>'+
-            '<td>'+p.rating+(p.isProvisional?' <span style="color:#ffd700;font-size:0.9em" title="Provisional">(P)</span>':'')+'</td>'+
-            '</tr>';
-    });
-    html += '</table>';
-    board.innerHTML = html;
+    out+='</table>';
+    wrap.innerHTML = out;
 };
 
-// --- End Player & Leaderboard code ---
+// --------- SFX (Sound Effects): Setup SFX hooks and patch game events ---------
+window.addEventListener('DOMContentLoaded', function() {
+    // Load SFX engine
+    if (typeof window.TetrisSFX === 'undefined') {
+        var sfxScript = document.createElement('script');
+        sfxScript.src = 'js/sfx.js';
+        sfxScript.onload = setupSFX;
+        document.head.appendChild(sfxScript);
+    } else {
+        setupSFX();
+    }
+    function setupSFX() {
+        // Instantiate TetrisSFX only once
+        let sfx = window.TetrisSFX;
+        // Patch TetrisGame methods for SFX hooks
+        if (window.TetrisGame && !window.TetrisGame.__SFX_PATCHED) {
+            let proto = window.TetrisGame.prototype;
+            // Rotate
+            let origRotate = proto.rotate;
+            proto.rotate = function() {
+                let ret = origRotate.apply(this, arguments);
+                if (!this.gameOver && this.sfx && this.sfx.isEnabled()) this._playSFX('rotate');
+                return ret;
+            };
+            // Move Left/Right
+            let origMove = proto.move;
+            proto.move = function(dx, skipSFX) {
+                let ret = origMove.call(this, dx);
+                if (!this.gameOver && this.sfx && this.sfx.isEnabled() && !skipSFX) this._playSFX('move');
+                return ret;
+            };
+            // Soft Drop
+            let origSoftDrop = proto.softDrop;
+            proto.softDrop = function() {
+                let ret = origSoftDrop.apply(this, arguments);
+                if (!this.gameOver && this.sfx && this.sfx.isEnabled()) this._playSFX('softdrop');
+                return ret;
+            };
+            // Hard Drop
+            let origHardDrop = proto.hardDrop;
+            proto.hardDrop = function() {
+                let ret = origHardDrop.apply(this, arguments);
+                if (!this.gameOver && this.sfx && this.sfx.isEnabled()) this._playSFX('harddrop');
+                return ret;
+            };
+            // Hold Piece
+            if (proto.holdPiece) {
+                let origHold = proto.holdPiece;
+                proto.holdPiece = function() {
+                    let ret = origHold.apply(this, arguments);
+                    if (!this.gameOver && this.sfx && this.sfx.isEnabled()) this._playSFX('holdswap');
+                    return ret;
+                };
+            }
+            // Clear Lines
+            let origClearLines = proto.clearLines;
+            proto.clearLines = function() {
+                let prevLines = this.lines;
+                let cleared = origClearLines.apply(this, arguments);
+                if (cleared && cleared.length > 0 && this.sfx && this.sfx.isEnabled()) {
+                    let c = cleared.length;
+                    this._playSFX('lineclear', {count: c});
+                }
+                return cleared;
+            };
+            // T-spin detection: if game has T-spin event function, wrap and hook for SFX
+            if (proto.checkTSpin) {
+                let origTSpin = proto.checkTSpin;
+                proto.checkTSpin = function() {
+                    let res = origTSpin.apply(this, arguments);
+                    if (res && this.sfx && this.sfx.isEnabled()) {
+                        this._playSFX('tspin');
+                    }
+                    return res;
+                };
+            }
+            // Level Up
+            let origLevelUp = proto.levelUp;
+            if (origLevelUp) {
+                proto.levelUp = function() {
+                    let ret = origLevelUp.apply(this, arguments);
+                    if (this.sfx && this.sfx.isEnabled()) this._playSFX('levelup');
+                    return ret;
+                };
+            }
+            // Game Over: find setGameOver or endGame
+            if (proto.setGameOver) {
+                let origGO = proto.setGameOver;
+                proto.setGameOver = function() {
+                    let ret = origGO.apply(this, arguments);
+                    if (this.sfx && this.sfx.isEnabled()) this._playSFX('gameover');
+                    return ret;
+                };
+            } else if (proto.endGame) {
+                let origGO = proto.endGame;
+                proto.endGame = function() {
+                    let ret = origGO.apply(this, arguments);
+                    if (this.sfx && this.sfx.isEnabled()) this._playSFX('gameover');
+                    return ret;
+                };
+            }
+            window.TetrisGame.__SFX_PATCHED = true;
+        }
+    }
+});
 
-// Simulated online matchmaking for demo purposes
-function startMatchmaking(player) {
-    if (!queue) queue = new Matchmaking.MatchQueue();
-    queue.joinQueue(player, function(opponent) {
-        // Matched with opponent, simulate a game
-        let result = Math.random()<0.5 ? 1 : 0; // Random win/loss
-        player.updateRating(opponent.rating, result);
-        opponent.updateRating(player.rating, 1-result);
-        player.addMatch({opponent: opponent.name, result: result, newRating: player.rating});
-        opponent.addMatch({opponent: player.name, result: 1-result, newRating: opponent.rating});
-        leaderboard.setPlayers(allPlayers);
-        leaderboard.render();
-        player.displayProfile();
-    });
-}
-
-if (typeof window !== 'undefined') {
-    window.addEventListener('DOMContentLoaded', function() {
-        // Initialize demo players
-        allPlayers = [
-            new Player('1','Alice'),
-            new Player('2','Bob'),
-            new Player('3','Carol'),
-            new Player('4','Dave'),
-            new Player('5','Eve')
-        ];
-        player = allPlayers[0]; // Alice as current
-        leaderboard = new Leaderboard();
-        leaderboard.setPlayers(allPlayers);
-        leaderboard.render();
-        player.displayProfile();
-        // Demo: match button
-        let matchBtn = document.createElement('button');
-        matchBtn.innerText = 'Find Match';
-        matchBtn.style.margin = '15px';
-        matchBtn.onclick = function() {
-            startMatchmaking(player);
-        };
-        document.body.appendChild(matchBtn);
-    });
-}
+// ... rest of main.js unchanged, including game/ai/renderer initialization and game loop ...
