@@ -33,6 +33,14 @@
                     <button id="start-btn">Start AI</button>
                     <button id="pause-btn">Pause</button>
                     <button id="reset-btn">Reset</button>
+                    <button id="zen-btn">Zen Mode</button>
+                </div>
+                <div class="zen-options" id="zen-options" style="display: none; margin-top: 16px;">
+                    <button id="zen-reset-board-btn">Restart Board</button>
+                    <label style="display:block;margin-top:10px"><input type="checkbox" id="zen-grid-toggle" checked> Grid Overlay</label>
+                    <label style="display:block;margin-top:8px"><input type="checkbox" id="zen-ghost-toggle" checked> Always Show Ghost</label>
+                    <label style="display:block;margin-top:8px"><input type="checkbox" id="zen-tspin-toggle" checked> Show T-spin Guides</label>
+                    <button id="zen-exit-btn" style="margin-top:14px;background:#f55">Exit Zen Mode</button>
                 </div>
                 <div id="leaderboard-panel" class="leaderboard-panel"></div>
                 <div id="tournament-admin" class="tournament-admin-panel"></div>
@@ -40,6 +48,7 @@
             <div class="game-container">
                 <canvas id="game-canvas" width="300" height="600"></canvas>
                 <div id="combo-effect" style="display:none"></div>
+                <div id="zen-tutorial" class="zen-tutorial-panel" style="display:none"></div>
             </div>
         </div>
         <div id="player-profile" class="player-profile"></div>
@@ -53,6 +62,7 @@
     <script src="js/tournament.js"></script>
     <script src="js/matchmaking.js"></script>
     <script src="js/main.js"></script>
+    <script src="js/zen-mode.js"></script>
     <script>
         // Tournament init
         window.tournamentConfig = {
