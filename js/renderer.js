@@ -63,45 +63,84 @@ class Renderer {
     drawPiece() {
         if (!this.game.currentPiece) return;
         const theme = (typeof window !== 'undefined' && window.TetrisTheme) ? window.TetrisTheme.currentTheme() : null;
-        const color = theme && theme.pieces && this.game.currentPiece.type && theme.pieces[this.game.currentPiece.type] ? theme.pieces[this.game.currentPiece.type] : '#444';
-        for (let row = 0; row < this.game.currentPiece.shape.length; row++) {
-            for (let col = 0; col < this.game.currentPiece.shape[row].length; col++) {
-                if (this.game.currentPiece.shape[row][col]) {
-                    const x = this.game.currentPiece.x + col;
-                    const y = this.game.currentPiece.y + row;
-                    if (y >= 0 && y < this.game.rows && x >= 0 && x < this.game.cols)
-                        this.drawBlock(this.gameCtx, x, y, color);
+        let col = this.game.currentPiece.color;
+        let shape = this.game.currentPiece.shape;
+        let ox = this.game.currentPiece.x;
+        let oy = this.game.currentPiece.y;
+        for (let row = 0; row < shape.length; row++) {
+            for (let c = 0; c < shape[row].length; c++) {
+                if (shape[row][c]) {
+                    let x = ox + c;
+                    let y = oy + row;
+                    if (y >= 0 && y < this.game.rows && x >= 0 && x < this.game.cols) {
+                        this.drawBlock(this.gameCtx, x, y, col);
+                    }
                 }
             }
         }
     }
-    drawNextPiece(pieceOverride) {
-        const theme = (typeof window !== 'undefined' && window.TetrisTheme) ? window.TetrisTheme.currentTheme() : null;
-        this.nextCtx.clearRect(0,0,this.nextCanvas.width,this.nextCanvas.height);
-        if (!this.game.nextPiece && !pieceOverride) return;
-        const p = pieceOverride ? pieceOverride : this.game.nextPiece;
-        if(!p) return;
-        const color = theme && theme.pieces && theme.pieces[p.type] ? theme.pieces[p.type] : '#444';
-        const shape = p.shape;
-        const sz = 24;
-        const offsetX = Math.floor((this.nextCanvas.width/sz - shape[0].length) / 2);
-        const offsetY = Math.floor((this.nextCanvas.height/sz - shape.length) / 2);
+    drawNextPiece() {
+        this.nextCtx.clearRect(0, 0, this.nextCanvas.width, this.nextCanvas.height);
+        if (!this.game.nextPiece) return;
+        let shape = this.game.nextPiece.shape;
+        let color = this.game.nextPiece.color;
+        let size = this.blockSize - 6;
+        let px = Math.floor((this.nextCanvas.width/this.blockSize - shape[0].length)/2);
+        let py = Math.floor((this.nextCanvas.height/this.blockSize - shape.length)/2);
         for (let row = 0; row < shape.length; row++) {
-            for (let col = 0; col < shape[row].length; col++) {
-                if (shape[row][col]) {
-                    this.drawBlock(this.nextCtx, col+offsetX, row+offsetY, color, sz);
+            for (let c = 0; c < shape[row].length; c++) {
+                if (shape[row][c]) {
+                    this.drawBlock(this.nextCtx, px+c, py+row, color, size);
                 }
             }
         }
     }
     drawGarbageBars() {
-        // ... kept from original ...
-        // Not color-themed for now
+        // Draw red bar on the right edge of the game area for incoming garbage
+        if (this.game.visualIncomingGarbage > 0) {
+            let barW = 8;
+            let h = this.gameCanvas.height;
+            let maxLines = Math.max(8,this.game.rows);
+            let heightPerLine = h / maxLines;
+            let barLen = this.game.visualIncomingGarbage * heightPerLine;
+            this.gameCtx.save();
+            this.gameCtx.globalAlpha = 0.84;
+            this.gameCtx.fillStyle = this.game.incomingGarbageBarColor;
+            this.gameCtx.fillRect(this.gameCanvas.width-barW, h-barLen, barW, barLen);
+            // Outline
+            this.gameCtx.strokeStyle = '#fff';
+            this.gameCtx.lineWidth = 2;
+            this.gameCtx.strokeRect(this.gameCanvas.width-barW, h-barLen, barW, barLen);
+            this.gameCtx.restore();
+        }
+        // Draw outgoing garbage notification (above board, quick fade)
+        if (this.game.garbageNotify && this.game.garbageNotify.timer > 0) {
+            let midX = Math.round(this.gameCanvas.width/2);
+            let txt = "";
+            if (this.game.garbageNotify.sent>0) txt = "+"+this.game.garbageNotify.sent+" 🠕";
+            if (this.game.garbageNotify.received>0) txt += "  -"+this.game.garbageNotify.received+" 🠗";
+            this.gameCtx.save();
+            this.gameCtx.font = 'bold 20px Arial';
+            this.gameCtx.textAlign = 'center';
+            this.gameCtx.globalAlpha = 0.74;
+            this.gameCtx.fillStyle = '#ff3030';
+            this.gameCtx.fillText(txt, midX, 32);
+            this.gameCtx.restore();
+            this.game.garbageNotify.timer--;
+        }
     }
     drawComboEffect() {
-        // ... kept from original ...
+        let elem = document.getElementById('combo-effect');
+        if (!elem) return;
+        if (this.game.comboCounter > 1) {
+            elem.style.display = 'block';
+            elem.className = 'combo-pop';
+            elem.style.color = '#ffd700';
+            elem.textContent = `COMBO x${this.game.comboCounter}!`;
+        } else {
+            elem.style.display = 'none';
+        }
     }
 }
-if (typeof window !== 'undefined') {
-    window.Renderer = Renderer;
-}
+if (typeof module !== 'undefined' && module.exports) module.exports = Renderer;
+if (typeof window !== 'undefined') window.Renderer = Renderer;

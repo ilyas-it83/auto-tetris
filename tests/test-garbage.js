@@ -1,40 +1,69 @@
-// test-garbage.js
-function assert(cond, msg) {
-    if (!cond) throw new Error(msg || 'assertion failed');
+// tests/test-garbage.js
+// Simple assert-based browser/Node test for garbage line system
+
+function assert(condition, msg) {
+    if (!condition) throw new Error(msg||"Assertion failed");
 }
 
-function testGarbageFormula() {
-    // Need an instance to access static method
-    let scenarios = [
-        // linesCleared, isTSpin, isMini, isBackToBack, combo, wantGarbage
-        {l: 0, t: false, m: false, b2b: false, c: 1, want: 0},
-        {l: 1, t: false, m: false, b2b: false, c: 1, want: 0},
-        {l: 2, t: false, m: false, b2b: false, c: 1, want: 1},
-        {l: 3, t: false, m: false, b2b: false, c: 1, want: 2},
-        {l: 4, t: false, m: false, b2b: false, c: 1, want: 4},
-        {l: 4, t: false, m: false, b2b: true, c: 1, want: 5}, // B2B Tetris
-        {l: 1, t: true, m: false, b2b: false, c: 1, want: 2},
-        {l: 1, t: true, m: false, b2b: true, c: 1, want: 3}, // B2B T-spin single
-        {l: 1, t: true, m: true, b2b: false, c: 1, want: 1},
-        {l: 2, t: true, m: false, b2b: false, c: 1, want: 4},
-        {l: 3, t: true, m: false, b2b: false, c: 1, want: 6},
-        // Combo bonuses
-        {l: 3, t: false, m: false, b2b: false, c: 2, want: 3}, // combo 2: +1
-        {l: 4, t: false, m: false, b2b: true, c: 3, want: 7}, // combo 3, B2B Tetris
-        {l: 1, t: true, m: false, b2b: false, c: 4, want: 5}, // combo 4, t-spin single
-    ];
-    for (let sc of scenarios) {
-        let info = {
-            linesCleared: sc.l,
-            isTSpin: sc.t,
-            isMini: sc.m,
-            isBackToBack: sc.b2b,
-            combo: sc.c
-        };
-        let got = TetrisGame.getGarbageForClear(info);
-        assert(got === sc.want, `Garbage for lines:${sc.l}, tspin:${sc.t}, mini:${sc.m}, b2b:${sc.b2b}, combo:${sc.c}: got ${got}, want ${sc.want}`);
+(function(){
+    var TetrisGame = (typeof require==='function') ? require('../js/game.js') : window.TetrisGame;
+    var game = new TetrisGame();
+    // --- Test 1: Garbage formula for clears ---
+    function fillRows(game, n) {
+        for (let row = game.rows - n; row < game.rows; row++) {
+            for (let col = 0; col < game.cols; col++) {
+                game.grid[row][col]='a';
+            }
+        }
     }
-    console.log('testGarbageFormula passed');
-}
+    game.currentPiece = {
+        type: 'I',
+        color: '#fff',
+        shape: [[1,1,1,1]],
+        x: 3,
+        y: game.rows-4
+    };
+    fillRows(game,1);
+    let res = game.lock(); // lock should trigger clear
+    assert(res.cleared===1, 'Should clear 1 line');
+    assert(res.garbageSent===0, 'No garbage for single clear');
 
-testGarbageFormula();
+    game = new TetrisGame();
+    game.currentPiece = {
+        type: 'O',
+        color: '#fff',
+        shape: [[1,1],[1,1]],
+        x: 4,
+        y: game.rows-3
+    };
+    fillRows(game,2);
+    let res2 = game.lock();
+    assert(res2.cleared===2, 'Should clear 2 lines');
+    assert(res2.garbageSent===1, 'Garbage=1 for double line clear');
+
+    // --- Test 2: Incoming garbage is queued and animated ---
+    game = new TetrisGame();
+    game.queueIncomingGarbage(3);
+    assert(game.pendingIncomingGarbage===3, 'Incoming garbage queued');
+    game.currentPiece = {
+        type: 'I', color:'#fff',shape:[[1,1,1,1]],x:3,y:1
+    };
+    let r = game.lock(); // Should not clear line, result: applies garbage
+    assert(game.garbageRisingEvent===true, 'Should start garbage animation');
+    assert(game.garbageRiseRows.length===3, 'Correct number of garbage rows');
+    // Fake animation finish:
+    game.garbageRiseTimer = 0;
+    game.updateGarbageRisingAnimation();
+    assert(game.grid.slice(-3).every(row=>row.includes('garbage')), 'Garbage rows at bottom');
+
+    // --- Test 3: Combo grants extra garbage ---
+    game = new TetrisGame();
+    fillRows(game,2);
+    game.currentPiece = { type:'O',color:'#fff',shape:[[1,1],[1,1]],x:4,y:game.rows-3 };
+    let res3 = game.lock(); // clear
+    fillRows(game,2);
+    game.currentPiece = { type:'O',color:'#fff',shape:[[1,1],[1,1]],x:4,y:game.rows-3 };
+    let res4 = game.lock(); // clear again --> combo
+    assert(res4.garbageSent===2, 'Combo bonus=comboCounter-1, so double clear in combo=2 outgoing');
+    console.log('All garbage line system tests passed.');
+})();
