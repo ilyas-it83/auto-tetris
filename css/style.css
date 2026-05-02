@@ -44,6 +44,62 @@ h1 {
     box-shadow: 0 0 0 3px rgba(255,0,0,0.05);
     position: relative;
 }
+
+/* CRT Filter Styles */
+.crt-screen {
+    position: relative;
+    overflow: hidden;
+    border-radius: 18px; /* Slight curve, adjustable */
+    box-shadow: 0 0 25px 8px rgba(16,33,72,0.33) inset, 0 7px 25px 6px rgba(50,0,60,0.32);
+    transition: box-shadow 0.2s linear, border-radius 0.2s linear;
+}
+.crt-low {
+    filter: contrast(1.08) brightness(1.03) blur(0.4px) saturate(1.1);
+}
+.crt-medium {
+    filter: contrast(1.15) brightness(1.09) blur(0.7px) saturate(1.2) grayscale(0.025);
+}
+.crt-high {
+    filter: contrast(1.22) brightness(1.12) blur(1px) saturate(1.23) grayscale(0.05);
+}
+
+.crt-rgb-separation {
+    /* Simulate RGB offset using drop-shadow */
+    /* Will be applied dynamically with JS for more realism */
+}
+
+.crt-glow {
+    box-shadow: 0 0 24px 12px rgba(16,224,120,0.18), 0 0 32px 20px rgba(150,24,230,0.13);
+}
+
+.crt-flicker {
+    animation: crt-flicker 0.077s infinite linear;
+}
+@keyframes crt-flicker {
+    0%,100% { opacity: 0.99; }
+    19%,23%  { opacity: 0.96; }
+    44%,53% { opacity: 1.01; }
+    66% { opacity: 0.98; }
+    80% { opacity: 1.02; }
+}
+
+.crt-scanlines {
+    /* SVG Scanlines overlay will be handled via a pseudo-element or JS */
+    pointer-events: none;
+    z-index: 11;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+}
+/* Responsive adjustments for filter */
+@media (max-width: 480px) {
+    .crt-screen {
+        border-radius: 7px;
+    }
+}
+
 .info-panel {
     display: flex;
     flex-direction: column;
@@ -137,102 +193,5 @@ button:disabled {
 @keyframes combo-pop {
     0%   { transform: scale(1); }
     50%  { transform: scale(1.4) skewX(8deg); color: #ffd700; }
-    100% { transform: scale(1); }
-}
-.tournament-bracket-panel {
-    margin-top: 32px;
-    min-height: 330px;
-    background: rgba(0,0,0,0.24);
-    border-radius: 8px;
-    padding: 18px;
-    box-shadow: 0 2px 10px rgba(70,30,130,0.16);
-    overflow-x: auto;
-}
-.champion-banner {
-    background: #222a50;
-    color: #ffd700;
-    padding: 14px 0 8px;
-    margin-top: 12px;
-    font-size: 1.45em;
-    border-radius: 8px;
-    box-shadow: 0 2px 14px #fae17844;
-    position: relative;
-}
-.tournament-admin-panel {
-    background: rgba(0,0,0,0.21);
-    padding: 10px 12px;
-    border-radius: 8px;
-    margin-top: 18px;
-    box-shadow: 0 2px 7px rgba(50,50,150,0.11);
-    color: #fff;
-    font-size: 1em;
-    text-align: left;
-    min-width: 230px;
-}
-.tournament-admin-panel button {
-    margin-top: 10px;
-    margin-right: 7px;
-    padding: 8px 16px;
-    border-radius: 5px;
-    background: #23aaf8;
-    color: #fff;
-    font-weight: bold;
-    font-size: 1em;
-    border: none;
-    box-shadow: 0 2px 7px rgba(0,0,0,0.06);
-    transition: background 0.2s, box-shadow 0.2s;
-}
-.tournament-admin-panel button:hover {
-    background: #24e0b5;
-    color: #000;
-}
-.tournament-update {
-    color: #bef;
-    font-size: 1.07em;
-    background: #234da144;
-    border-radius: 6px;
-    padding: 5px 12px;
-    margin-top: 7px;
-    margin-bottom: 0px;
-}
-.tourn-history {
-    width: 97%;
-    margin: 0 auto;
-    background: #1a244455;
-    border-radius: 7px;
-    margin-top: 13px;
-    color: #dde7fc;
-}
-.tourn-history th, .tourn-history td {
-    padding: 7px 9px;
-}
-.tourn-history th {
-    text-align: left;
-    background: #353977d7;
-}
-.tourn-history tr:nth-child(even) {
-    background: #223;
-}
-.leaderboard-panel {
-    background: #1b1442c7;
-    color: #e6ecff;
-    border-radius: 8px;
-    padding: 10px;
-    margin: 8px auto 0 auto;
-    min-width: 210px;
-    min-height: 60px;
-    font-size: 1.07em;
-    box-shadow: 0 2px 6px #7720dd25;
-}
-.player-profile {
-    background: #23273dcc;
-    color: #cfcff9;
-    border-radius: 7px;
-    padding: 12px 17px;
-    margin: 18px auto 0 auto;
-    min-width: 170px;
-    max-width: 290px;
-    box-shadow: 0 2px 6px #212c6277;
-    font-size: 0.97em;
-    text-align: left;
+    100% { transform: scale(1) skewX(0deg); color: #00ffa0; }
 }

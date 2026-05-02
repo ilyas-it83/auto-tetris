@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>CRT Filter Test</title>
+    <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+    <div class="game-container crt-parent" style="width:300px;height:600px;">
+        <div id="crt-wrapper" style="width:300px;height:600px;">
+            <canvas id="game-canvas" width="300" height="600"></canvas>
+            <div id="crt-scanlines-overlay" class="crt-scanlines" style="display:none"></div>
+        </div>
+    </div>
+    <div class="settings-box">
+        <h3>Settings</h3>
+        <label><input type="checkbox" id="crt-toggle"> CRT Filter</label>
+        <div id="crt-intensity-controls" style="display:none;">
+            <label>CRT Intensity:</label>
+            <select id="crt-intensity">
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+            </select>
+        </div>
+    </div>
+    <script src="../js/crt-filter.js"></script>
+    <script>
+        // Diagnostics
+        function assert(val, msg) {
+            if (!val) {
+                document.body.innerHTML += '<div style="color:red">Test failed: '+msg+'</div>';
+            } else {
+                document.body.innerHTML += '<div style="color:green">Test passed: '+msg+'</div>';
+            }
+        }
+        setTimeout(function() {
+            var parent = document.getElementById('crt-wrapper');
+            var scanlines = document.getElementById('crt-scanlines-overlay');
+            var toggle = document.getElementById('crt-toggle');
+            var intensity = document.getElementById('crt-intensity');
+            // Enable filter
+            toggle.checked = true;
+            toggle.dispatchEvent(new Event('change'));
+            assert(parent.classList.contains('crt-screen'), 'CRT class applied');
+            assert(scanlines.style.display === 'block', 'Scanlines visible');
+            // Test intensity changes
+            intensity.value = 'high';
+            intensity.dispatchEvent(new Event('change'));
+            assert(parent.classList.contains('crt-high'), 'CRT high intensity class');
+            // Disable filter
+            toggle.checked = false;
+            toggle.dispatchEvent(new Event('change'));
+            assert(!parent.classList.contains('crt-screen'), 'CRT class removed');
+            assert(scanlines.style.display === 'none', 'Scanlines hidden');
+        }, 500);
+    </script>
+</body>
+</html>
