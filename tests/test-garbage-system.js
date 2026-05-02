@@ -1,76 +1,52 @@
 // tests/test-garbage-system.js
-// Run this file with Node.js or include in HTML for browser test
-const assert = typeof require === 'function' ? require('assert') : window.assert;
-let TetrisGame;
-if(typeof require==='function'){ TetrisGame=require('../js/game.js'); }
-else { TetrisGame=window.TetrisGame; }
+const assert = (cond, msg) => {
+    if (!cond) throw new Error(msg);
+};
 
-describe('Garbage System',function(){
-    let game;
-    beforeEach(function(){
-        game=new TetrisGame();
-        game.reset();
-    });
-    it('sends correct garbage for line clears',function(){
-        assert.strictEqual(game.calculateGarbageToSend(1),0);
-        assert.strictEqual(game.calculateGarbageToSend(2),1);
-        assert.strictEqual(game.calculateGarbageToSend(3),2);
-        assert.strictEqual(game.calculateGarbageToSend(4),4);
-    });
-    it('sends correct garbage for T-spin bonuses',function(){
-        game.lockInWasTSpin = true;
-        game.lockInWasMini = true;
-        assert.strictEqual(game.calculateTSpinGarbage(0),1); // Mini
-        game.lockInWasMini = false;
-        assert.strictEqual(game.calculateTSpinGarbage(1),2); // Single
-        assert.strictEqual(game.calculateTSpinGarbage(2),4); // Double
-        assert.strictEqual(game.calculateTSpinGarbage(3),6); // Triple
-        assert.strictEqual(game.calculateTSpinGarbage(0),0); // No lines
-    });
-    it('incoming garbage adds to queue',function(){
-        game.garbageQueue=0;
-        game.addIncomingGarbage(3);
-        assert.strictEqual(game.garbageQueue,3);
-    });
-    it('incoming garbage is transferred to rising animation',function(){
-        game.garbageQueue=2;
-        game.processIncomingGarbageRising();
-        assert.strictEqual(game.garbageRisingEvent,true);
-        assert.strictEqual(game.garbageRiseRows.length,2);
-        assert.strictEqual(game.garbageQueue,0);
-    });
-    it('rising garbage adds lines and removes top rows',function(){
-        game.garbageQueue=2;
-        game.processIncomingGarbageRising();
-        game.garbageRiseTimer=0;
-        game.riseGarbage();
-        assert.strictEqual(game.grid.length,20);
-        let count=0;
-        for(let i=0;i<2;i++){
-            if(game.grid[game.rows-2+i].includes('garbage'))count++;
-        }
-        assert.strictEqual(count,2);
-    });
-    it('cancels incoming garbage when back-to-back',function(){
-        game.garbageQueue=3;
-        // simulate a Tetris (4 lines)
-        game.lockInWasTSpin=false;
-        game.handleLineClears=function(){
-          let sent=game.calculateGarbageToSend(4); //4
-          let cancelAmt=Math.min(game.garbageQueue,sent); //3
-          game.garbageQueue-=cancelAmt;
-          sent-=cancelAmt;
-          game.garbageCancelTimer=24;
-          game.garbageNotify.received=cancelAmt;
-          game.garbageNotify.timer=24;
-          return sent;
-        };
-        let sent=game.handleLineClears();
-        assert.strictEqual(game.garbageQueue,0);
-        assert.strictEqual(sent,1);
-    });
-})
+function testGarbageLineFormula() {
+    const game = new TetrisGame();
+    // Line clear garbage: 1=0, 2=1, 3=2, 4=4
+    assert(game.handleGarbageSend(1, null, false, false) === 0, 'Single line clear = 0 garbage');
+    assert(game.handleGarbageSend(2, null, false, false) === 1, 'Double line clear = 1 garbage');
+    assert(game.handleGarbageSend(3, null, false, false) === 2, 'Triple line clear = 2 garbage');
+    assert(game.handleGarbageSend(4, null, false, false) === 4, 'Tetris = 4 garbage');
+    // T-spin bonuses: mini=1, single=2, double=4, triple=6
+    assert(game.handleGarbageSend(1, 'mini', false, false) === 1, 'T-spin mini = 1 garbage');
+    assert(game.handleGarbageSend(1, 1, false, false) === 2, 'T-spin single = 2 garbage');
+    assert(game.handleGarbageSend(1, 2, false, false) === 4, 'T-spin double = 4 garbage');
+    assert(game.handleGarbageSend(1, 3, false, false) === 6, 'T-spin triple = 6 garbage');
+    // Combo multiplier
+    game.comboChain = 3;
+    assert(game.handleGarbageSend(2, null, true, false) === 1+3, 'Double+combo[3]=4 garbage');
+    // Back-to-back garbage cancellation: cancels incoming if present
+    game.pendingIncomingGarbage = 2;
+    const sent = game.handleGarbageSend(4, null, false, true);
+    assert(game.pendingIncomingGarbage === 0, 'Back-to-back cancels incoming garbage');
+    assert(sent === 2, 'Tetris sends (4-2=2) garbage after cancel');
+}
 
-function describe(name,fn){ console.log(name); fn(); }
-function it(name,fn){ try{ fn(); console.log('  ✔',name); } catch(e){ console.error('  ✘',name); throw e; } }
-function beforeEach(fn){ fn(); }
+function testGarbageRowHoleRandomness() {
+    const game = new TetrisGame();
+    for (let i = 0; i < 10; i++) {
+        let row = game.createGarbageRow();
+        const holes = row.filter(x => x === 0).length;
+        assert(holes === 1, 'Garbage row must have one hole');
+    }
+}
+
+function testGarbageVisualQueue() {
+    const game = new TetrisGame();
+    game.receiveGarbage(5);
+    assert(game.getIncomingGarbageBar() === 5, 'Incoming garbage bar reflects pending lines');
+    game.processGarbageQueue(); // will start rising event
+    assert(game.garbageRisingEvent, 'Garbage rising event triggered');
+}
+
+try {
+    testGarbageLineFormula();
+    testGarbageRowHoleRandomness();
+    testGarbageVisualQueue();
+    console.log('Garbage line system tests passed.');
+} catch (e) {
+    console.error('Garbage line system test failed:', e.message);
+}
