@@ -139,121 +139,100 @@ button:disabled {
     50%  { transform: scale(1.4) skewX(8deg); color: #ffd700; }
     100% { transform: scale(1); }
 }
-.theme-panel {
-    background: rgba(10,12,31,0.96);
-    color: #eef;
-    border-radius: 10px;
-    position: fixed;
-    right: 16px;
-    top: 20px;
-    box-shadow: 0 6px 30px #0018  ;
-    padding: 18px 30px 20px 30px;
-    min-width: 330px;
-    z-index: 99;
-    max-width: 96vw;
-    font-size: 1.02em;
+.tournament-bracket-panel {
+    margin-top: 32px;
+    min-height: 330px;
+    background: rgba(0,0,0,0.24);
+    border-radius: 8px;
+    padding: 18px;
+    box-shadow: 0 2px 10px rgba(70,30,130,0.16);
+    overflow-x: auto;
 }
-.theme-panel h2 {
-    margin-bottom: 16px;
-    font-size: 1.2em;
-    letter-spacing: 0.05em;
-}
-.theme-gallery {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    margin-bottom: 7px;
-    justify-content: flex-start;
-}
-.theme-card {
-    background: rgba(0,0,0,0.18);
-    border: 2px solid #555;
-    border-radius: 7px;
-    padding: 7px 6px 10px 6px;
-    min-width: 74px;
-    text-align: center;
-    box-shadow: 0 2px 4px rgba(60,60,60,0.12);
+.champion-banner {
+    background: #222a50;
+    color: #ffd700;
+    padding: 14px 0 8px;
+    margin-top: 12px;
+    font-size: 1.45em;
+    border-radius: 8px;
+    box-shadow: 0 2px 14px #fae17844;
     position: relative;
 }
-.theme-card.selected {
-    border: 3px solid #ffd700;
-    box-shadow: 0 0 14px #fffd37c0, 0 2px 10px #0003;
-    background: #31304e;
-}
-.theme-card-name {
-    font-size: 0.97em;
-    margin-bottom: 3px;
-    color: #ffcb3b;
-    letter-spacing:0.03em;
-}
-.theme-preview-mini {
-    display: block;
-    margin: 0 auto 5px auto;
-    border-radius: 3px;
-    border: 1.5px solid #1113;
-    background: #16161e;
-}
-.theme-card button {
-    margin-top: 2px;
-    padding: 4px 10px;
-    font-size: 0.98em;
-    border-radius: 4px;
-    background: #232438;
-    color: #ffd700;
-    border: 1px solid #ffd90040;
-    box-shadow: 0 1px 3px #0002;
-}
-.theme-card button:hover {
-    background: #332b2c;
-}
-#theme-customize-btn, #theme-export-btn, #theme-import-btn, #theme-reset-btn {
-    margin-right: 5px;
-    margin-top: 2px;
-}
-#theme-preview-container {
+.tournament-admin-panel {
+    background: rgba(0,0,0,0.21);
+    padding: 10px 12px;
+    border-radius: 8px;
     margin-top: 18px;
-    margin-bottom:8px;
-    text-align: center;
-}
-#theme-preview-canvas {
-    display: inline-block;
-    border: 2px solid #fffd37;
-    background: #222;
-    margin-bottom: 5px;
-    margin-top: 2px;
-}
-.theme-modal, .theme-modal-show {
-    display: none;
-    position: fixed;
-    z-index: 110;
-    left: 0; top: 0;
-    width: 100vw;
-    height: 100vh;
-    background: rgba(21,22,44,0.77);
-    justify-content: center;
-    align-items: center;
-    padding-top: 80px;
-}
-.theme-modal-show {
-    display: flex;
-}
-.custom-modal-dialog {
-    min-width: 330px;
-    background: #292a37;
-    color: #eee;
-    border-radius: 10px;
-    padding: 30px 26px 24px 26px;
-    box-shadow: 0 4px 22px #0005;
-    text-align: center;
+    box-shadow: 0 2px 7px rgba(50,50,150,0.11);
+    color: #fff;
     font-size: 1em;
+    text-align: left;
+    min-width: 230px;
 }
-.custom-modal-dialog h3 { margin-bottom: 14px; font-size: 1.15em; }
-#theme-import-area textarea {
-    width: 95%;
-    background: #16161e;
-    color: #cddfff;
-    border: 1.5px solid #ffd700a3;
+.tournament-admin-panel button {
+    margin-top: 10px;
+    margin-right: 7px;
+    padding: 8px 16px;
     border-radius: 5px;
-    font-size: 0.98em;
-    margin-bottom: 6px;
+    background: #23aaf8;
+    color: #fff;
+    font-weight: bold;
+    font-size: 1em;
+    border: none;
+    box-shadow: 0 2px 7px rgba(0,0,0,0.06);
+    transition: background 0.2s, box-shadow 0.2s;
+}
+.tournament-admin-panel button:hover {
+    background: #24e0b5;
+    color: #000;
+}
+.tournament-update {
+    color: #bef;
+    font-size: 1.07em;
+    background: #234da144;
+    border-radius: 6px;
+    padding: 5px 12px;
+    margin-top: 7px;
+    margin-bottom: 0px;
+}
+.tourn-history {
+    width: 97%;
+    margin: 0 auto;
+    background: #1a244455;
+    border-radius: 7px;
+    margin-top: 13px;
+    color: #dde7fc;
+}
+.tourn-history th, .tourn-history td {
+    padding: 7px 9px;
+}
+.tourn-history th {
+    text-align: left;
+    background: #353977d7;
+}
+.tourn-history tr:nth-child(even) {
+    background: #223;
+}
+.leaderboard-panel {
+    background: #1b1442c7;
+    color: #e6ecff;
+    border-radius: 8px;
+    padding: 10px;
+    margin: 8px auto 0 auto;
+    min-width: 210px;
+    min-height: 60px;
+    font-size: 1.07em;
+    box-shadow: 0 2px 6px #7720dd25;
+}
+.player-profile {
+    background: #23273dcc;
+    color: #cfcff9;
+    border-radius: 7px;
+    padding: 12px 17px;
+    margin: 18px auto 0 auto;
+    min-width: 170px;
+    max-width: 290px;
+    box-shadow: 0 2px 6px #212c6277;
+    font-size: 0.97em;
+    text-align: left;
 }
