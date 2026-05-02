@@ -80,69 +80,107 @@ Leaderboard.prototype.getSorted = function() {
         return b.rating - a.rating;
     });
 };
-Leaderboard.prototype.render = function() {
-    if (typeof document === 'undefined') return;
-    let board = document.getElementById('leaderboard-panel');
-    if (!board) {
-        board = document.createElement('div');
-        board.id = 'leaderboard-panel';
-        board.className = 'leaderboard-panel';
-        document.body.appendChild(board);
-    }
+Leaderboard.prototype.render = function(container) {
+    container.innerHTML = '';
+    let tbl = document.createElement('table');
+    tbl.className = 'leaderboard-table';
+    let hdr = document.createElement('tr');
+    hdr.innerHTML = '<th>Rank</th><th>Name</th><th>ELO</th>';
+    tbl.appendChild(hdr);
     let sorted = this.getSorted();
-    let html = '<h3>Leaderboard</h3><table style="width:100%;margin:auto"><tr><th>Rank</th><th>Name</th><th>ELO</th>';
-    html += '</tr>';
-    sorted.forEach(function(p, i) {
-        html += '<tr>'+
-            '<td>'+(i+1)+'</td>'+
-            '<td>'+p.name+'</td>'+
-            '<td>'+p.rating+(p.isProvisional?' <span style="color:#ffd700;font-size:0.9em" title="Provisional">(P)</span>':'')+'</td>'+
-            '</tr>';
+    sorted.forEach(function(p,i){
+        let tr = document.createElement('tr');
+        tr.innerHTML = `<td>${i+1}</td><td>${p.name}</td><td>${p.rating}</td>`;
+        tbl.appendChild(tr);
     });
-    html += '</table>';
-    board.innerHTML = html;
+    container.appendChild(tbl);
 };
 
-// --- End Player & Leaderboard code ---
+// --- Puzzle Mode Integration ---
+window.addEventListener('DOMContentLoaded',function(){
+    game = new TetrisGame();
+    ai = new AIPlayer(game);
+    renderer = new Renderer(
+        document.getElementById('game-canvas'),
+        document.getElementById('next-canvas'),
+        game
+    );
+    // Existing button support
+    document.getElementById('start-btn').onclick=function(){ ai.enable(); };
+    document.getElementById('pause-btn').onclick=function(){ ai.disable(); };
+    document.getElementById('reset-btn').onclick=function(){ game.reset(); renderer.drawGrid(); };
+    renderer.drawGrid();
+    // --- PUZZLE MODE ---
+    let puzzlePanel = document.createElement('div');
+    puzzlePanel.id = 'puzzle-mode-panel';
+    puzzlePanel.style.margin = '30px auto';
+    puzzlePanel.style.background = 'rgba(0,0,0,0.17)';
+    puzzlePanel.style.borderRadius = '10px';
+    puzzlePanel.style.padding = '16px';
+    let puzzleTitle = document.createElement('h2');
+    puzzleTitle.innerText = 'Puzzle Mode';
+    puzzlePanel.appendChild(puzzleTitle);
+    let puzzleSelectDiv = document.createElement('div');
+    puzzleSelectDiv.id = 'puzzle-selector';
+    puzzlePanel.appendChild(puzzleSelectDiv);
+    // Progress tracking
+    let starsEarnedById = {};
+    if(localStorage.getItem('tetris-puzzle-stars')){
+        try{ starsEarnedById = JSON.parse(localStorage.getItem('tetris-puzzle-stars'))||{}; }catch(e){}
+    }
+    function saveStars(){
+        localStorage.setItem('tetris-puzzle-stars',JSON.stringify(starsEarnedById));
+    }
+    // Puzzle Select Grid
+    let puzzles = TetrisPuzzle.puzzles;
+    TetrisPuzzleMode.makePuzzleSelector(
+        puzzles,
+        puzzleSelectDiv,
+        function(puzzle){
+            TetrisPuzzleMode.makePuzzleUI(
+                puzzle,
+                game,
+                renderer,
+                function(stars, moves){
+                    starsEarnedById[puzzle.id]=Math.max(starsEarnedById[puzzle.id]||0,stars);
+                    saveStars();
+                },
+                function(){ /* on exit */ }
+            );
+        },
+        starsEarnedById
+    );
 
-// Simulated online matchmaking for demo purposes
-function startMatchmaking(player) {
-    if (!queue) queue = new Matchmaking.MatchQueue();
-    queue.joinQueue(player, function(opponent) {
-        // Matched with opponent, simulate a game
-        let result = Math.random()<0.5 ? 1 : 0; // Random win/loss
-        player.updateRating(opponent.rating, result);
-        opponent.updateRating(player.rating, 1-result);
-        player.addMatch({opponent: opponent.name, result: result, newRating: player.rating});
-        opponent.addMatch({opponent: player.name, result: 1-result, newRating: opponent.rating});
-        leaderboard.setPlayers(allPlayers);
-        leaderboard.render();
-        player.displayProfile();
-    });
-}
-
-if (typeof window !== 'undefined') {
-    window.addEventListener('DOMContentLoaded', function() {
-        // Initialize demo players
-        allPlayers = [
-            new Player('1','Alice'),
-            new Player('2','Bob'),
-            new Player('3','Carol'),
-            new Player('4','Dave'),
-            new Player('5','Eve')
-        ];
-        player = allPlayers[0]; // Alice as current
-        leaderboard = new Leaderboard();
-        leaderboard.setPlayers(allPlayers);
-        leaderboard.render();
-        player.displayProfile();
-        // Demo: match button
-        let matchBtn = document.createElement('button');
-        matchBtn.innerText = 'Find Match';
-        matchBtn.style.margin = '15px';
-        matchBtn.onclick = function() {
-            startMatchmaking(player);
-        };
-        document.body.appendChild(matchBtn);
-    });
-}
+    // Puzzle Editor Button
+    let editorBtn = document.createElement('button');
+    editorBtn.innerText = 'Create Custom Puzzle';
+    editorBtn.style.marginTop = '10px';
+    editorBtn.onclick = function(){
+        TetrisPuzzleMode.makePuzzleEditor(function(puzzle){
+            TetrisPuzzle.addPuzzle(puzzle);
+            TetrisPuzzleMode.saveCustomPuzzles(TetrisPuzzle.puzzles);
+            TetrisPuzzleMode.makePuzzleSelector(
+                TetrisPuzzle.puzzles,
+                puzzleSelectDiv,
+                function(puzzle){ TetrisPuzzleMode.makePuzzleUI(
+                    puzzle,game,renderer,
+                    function(stars,moves){ starsEarnedById[puzzle.id]=Math.max(starsEarnedById[puzzle.id]||0,stars);saveStars(); },
+                    function(){ }
+                ); },
+                starsEarnedById
+            );
+        });
+    };
+    puzzlePanel.appendChild(editorBtn);
+    // Add panel to page
+    document.body.appendChild(puzzlePanel);
+    // Load saved custom puzzles on startup
+    let customPuzzles = TetrisPuzzleMode.loadCustomPuzzles();
+    if(Array.isArray(customPuzzles)&&customPuzzles.length){
+        customPuzzles.forEach(p=>TetrisPuzzle.addPuzzle(p));
+        TetrisPuzzleMode.makePuzzleSelector(TetrisPuzzle.puzzles,puzzleSelectDiv,
+            function(puzzle){
+                TetrisPuzzleMode.makePuzzleUI(puzzle,game,renderer,function(stars,moves){starsEarnedById[puzzle.id]=Math.max(starsEarnedById[puzzle.id]||0,stars);saveStars();},function(){ });
+            },starsEarnedById);
+    }
+});
