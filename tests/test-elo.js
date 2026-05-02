@@ -1,52 +1,55 @@
 // tests/test-elo.js
-// Run this in browser console or as node script
-function assert(cond, msg) {
-    if (!cond) throw new Error('Assertion failed: ' + msg);
-}
+(function(){
+    var assert = function(cond, msg) { if (!cond) throw new Error(msg); };
+    var dummyP1 = { rating: 1500, gamesPlayed: 0 };
+    var dummyP2 = { rating: 1500, gamesPlayed: 0 };
+    var matchmaking;
+    // Try global Matchmaking first - works in browser
+    if (typeof Matchmaking !== 'undefined') {
+        matchmaking = Matchmaking;
+    } else if (typeof require === 'function') {
+        // Try Node.js require
+        var path = require('path');
+        var fs = require('fs');
+        var vm = require('vm');
+        // Load the script as standalone, injecting module & exports
+        var code = fs.readFileSync(path.resolve(__dirname, '../js/matchmaking.js'), 'utf8');
+        var sandbox = { module: { exports: {} }, exports: {}, setTimeout: setTimeout, clearTimeout: clearTimeout, console: console, Date: Date, Math: Math, window: undefined, global: undefined };
+        vm.createContext(sandbox);
+        vm.runInContext(code, sandbox, { filename: 'matchmaking.js' });
+        matchmaking = sandbox.module.exports;
+    } else {
+        throw new Error('Cannot find Matchmaking module');
+    }
 
-// Minimal mock Player class
-function TestPlayer(rating, games) {
-    this.rating = rating;
-    this.gamesPlayed = games;
-    this.isProvisional = games<10;
-    this.ratingHistory = [{rating:rating}];
-}
+    // Initial rating
+    assert(matchmaking.calculateElo(1500, 1500, 1, 0) === 1516, 'Win: Elo should go up for win');
+    assert(matchmaking.calculateElo(1500, 1500, 0, 0) === 1484, 'Lose: Elo should go down for loss');
+    assert(matchmaking.calculateElo(1500, 1500, 0.5, 0) === 1500, 'Draw: Elo unchanged for draw (equal rating)');
 
-function expectedScore(rA, rB) {
-    return 1 / (1 + Math.pow(10, (rB - rA) / 400));
-}
-function updateElo(playerA, playerB, resultA, resultB) {
-    let kA = playerA.gamesPlayed < 10 ? 32 : 16;
-    let kB = playerB.gamesPlayed < 10 ? 32 : 16;
-    let expectedA = expectedScore(playerA.rating, playerB.rating);
-    let expectedB = expectedScore(playerB.rating, playerA.rating);
-    playerA.rating = Math.round(playerA.rating + kA * (resultA - expectedA));
-    playerB.rating = Math.round(playerB.rating + kB * (resultB - expectedB));
-    playerA.gamesPlayed += 1;
-    playerB.gamesPlayed += 1;
-    playerA.isProvisional = playerA.gamesPlayed < 10;
-    playerB.isProvisional = playerB.gamesPlayed < 10;
-    playerA.ratingHistory.push({ rating: playerA.rating });
-    playerB.ratingHistory.push({ rating: playerB.rating });
-}
+    // Higher/lower rating
+    assert(matchmaking.calculateElo(1520, 1500, 1, 0) > 1520, 'Win lower ELO should increase more');
+    assert(matchmaking.calculateElo(1480, 1500, 0, 0) < 1480, 'Lose lower ELO should decrease more');
 
-// Tests
-let p1 = new TestPlayer(1500, 0);
-let p2 = new TestPlayer(1500, 0);
-updateElo(p1, p2, 1, 0); // p1 wins
-assert(p1.rating > 1500, 'Winner rating increases');
-assert(p2.rating < 1500, 'Loser rating decreases');
-let preDraw1 = p1.rating;
-let preDraw2 = p2.rating;
-updateElo(p1, p2, 0.5, 0.5); // draw
-assert(p1.rating < preDraw1, 'Draw reduces rating if higher');
-assert(p2.rating > preDraw2, 'Draw increases rating if lower');
+    // After 11 games -> K=16
+    assert(matchmaking.calculateElo(1500, 1500, 1, 12) === 1508, 'K=16 after 10 games (Win)');
+    assert(matchmaking.calculateElo(1500, 1500, 0, 12) === 1492, 'K=16 after 10 games (Lose)');
 
-// K-factor changes after 10 games
-let pa = new TestPlayer(1500, 9);
-let pb = new TestPlayer(1400, 9);
-updateElo(pa, pb, 1, 0);
-assert(pa.isProvisional === false, 'Provisional ends after 10 games');
-assert(pa.ratingHistory.length === 2, 'Rating history update');
+    // Expected value function
+    var exp = matchmaking.getExpected(1600, 1400);
+    assert(exp > 0.75 && exp < 0.76, 'Expected value for big ELO gap');
 
-console.log('ELO tests passed.');
+    // Queue and matchmaking
+    var dummyA = { id:'a', rating:1550, gamesPlayed:0 };
+    var dummyB = { id:'b', rating:1490, gamesPlayed:0 };
+    matchmaking.joinMatchmaking(dummyA);
+    matchmaking.joinMatchmaking(dummyB);
+    var match = matchmaking.tryFindMatch();
+    assert(Array.isArray(match) && match.length == 2, 'Match found for similar ELOs');
+    matchmaking.leaveMatchmaking(dummyA);
+    matchmaking.leaveMatchmaking(dummyB);
+
+    if (typeof console !== 'undefined' && typeof console.log === 'function') {
+        console.log('All ELO/matchmaking tests passed!');
+    }
+})();
