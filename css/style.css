@@ -1,9 +1,9 @@
+/* style.css */
 * {
     margin: 0;
     padding: 0;
     box-sizing: border-box;
 }
-
 body {
     font-family: 'Arial', sans-serif;
     background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
@@ -12,38 +12,92 @@ body {
     align-items: center;
     min-height: 100vh;
     color: #fff;
+    transition: background 0.4s;
 }
-
 .container {
     text-align: center;
     padding: 20px;
 }
-
 h1 {
     margin-bottom: 30px;
     font-size: 2.5em;
     text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
 }
-
 .game-wrapper {
     display: flex;
     gap: 30px;
     justify-content: center;
     align-items: flex-start;
 }
-
 .game-container {
     background: rgba(0, 0, 0, 0.3);
     padding: 10px;
     border-radius: 10px;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+    position: relative;
 }
-
 #game-canvas {
     display: block;
     border: 2px solid #fff;
     background: #000;
     border-radius: 5px;
+    box-shadow: 0 0 0 3px rgba(255,0,0,0.05);
+    position: relative;
+}
+
+/* CRT Filter Styles */
+.crt-screen {
+    position: relative;
+    overflow: hidden;
+    border-radius: 18px; /* Slight curve, adjustable */
+    box-shadow: 0 0 25px 8px rgba(16,33,72,0.33) inset, 0 7px 25px 6px rgba(50,0,60,0.32);
+    transition: box-shadow 0.2s linear, border-radius 0.2s linear;
+}
+.crt-low {
+    filter: contrast(1.08) brightness(1.03) blur(0.4px) saturate(1.1);
+}
+.crt-medium {
+    filter: contrast(1.15) brightness(1.09) blur(0.7px) saturate(1.2) grayscale(0.025);
+}
+.crt-high {
+    filter: contrast(1.22) brightness(1.12) blur(1px) saturate(1.23) grayscale(0.05);
+}
+
+.crt-rgb-separation {
+    /* Simulate RGB offset using drop-shadow */
+    /* Will be applied dynamically with JS for more realism */
+}
+
+.crt-glow {
+    box-shadow: 0 0 24px 12px rgba(16,224,120,0.18), 0 0 32px 20px rgba(150,24,230,0.13);
+}
+
+.crt-flicker {
+    animation: crt-flicker 0.077s infinite linear;
+}
+@keyframes crt-flicker {
+    0%,100% { opacity: 0.99; }
+    19%,23%  { opacity: 0.96; }
+    44%,53% { opacity: 1.01; }
+    66% { opacity: 0.98; }
+    80% { opacity: 1.02; }
+}
+
+.crt-scanlines {
+    /* SVG Scanlines overlay will be handled via a pseudo-element or JS */
+    pointer-events: none;
+    z-index: 11;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+}
+/* Responsive adjustments for filter */
+@media (max-width: 480px) {
+    .crt-screen {
+        border-radius: 7px;
+    }
 }
 
 .info-panel {
@@ -51,43 +105,36 @@ h1 {
     flex-direction: column;
     gap: 20px;
 }
-
-.score-box, .next-box, .stats-box, .controls {
+.score-box, .next-box, .stats-box, .controls, .combo-box {
     background: rgba(0, 0, 0, 0.3);
     padding: 15px;
     border-radius: 10px;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
 }
-
-.score-box h3, .next-box h3, .stats-box h3 {
+.score-box h3, .next-box h3, .stats-box h3, .combo-box h3 {
     margin-bottom: 10px;
     font-size: 1.2em;
 }
-
 #score {
     font-size: 2em;
     font-weight: bold;
     color: #ffd700;
 }
-
 #next-canvas {
     display: block;
     border: 1px solid rgba(255, 255, 255, 0.3);
     background: #000;
     border-radius: 5px;
 }
-
 .stats-box div {
     margin: 8px 0;
     font-size: 1.1em;
 }
-
 .controls {
     display: flex;
     flex-direction: column;
     gap: 10px;
 }
-
 button {
     padding: 12px 20px;
     font-size: 1em;
@@ -100,19 +147,51 @@ button {
     color: #fff;
     box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
 }
-
 button:hover {
     transform: translateY(-2px);
     box-shadow: 0 6px 12px rgba(0, 0, 0, 0.4);
 }
-
 button:active {
     transform: translateY(0);
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
 }
-
 button:disabled {
     opacity: 0.5;
     cursor: not-allowed;
     transform: none;
+}
+.combo-box {
+    color: #ffd700;
+    font-size: 1.3em;
+}
+#combo {
+    font-size: 2em;
+    font-weight: bold;
+    color: #00ffa0;
+    text-shadow: 1px 1px 6px #222;
+    transition: box-shadow 0.2s, color 0.15s;
+}
+#max-combo {
+    color: #00ffa0;
+    font-size: 1em;
+}
+#combo-effect {
+    display: none;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 2.5em;
+    font-weight: bold;
+    pointer-events: none;
+    z-index: 30;
+    text-shadow: 0 0 8px #ffd700, 2px 2px 8px #222;
+}
+.combo-pop {
+    animation: combo-pop 0.4s cubic-bezier(0.52, 1.65, 0.65, 1.1);
+}
+@keyframes combo-pop {
+    0%   { transform: scale(1); }
+    50%  { transform: scale(1.4) skewX(8deg); color: #ffd700; }
+    100% { transform: scale(1) skewX(0deg); color: #00ffa0; }
 }

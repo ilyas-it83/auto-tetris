@@ -23,22 +23,70 @@
                     <h3>Stats</h3>
                     <div id="lines">Lines: 0</div>
                     <div id="level">Level: 1</div>
+                    <div id="max-combo">Max Combo: 0</div>
+                </div>
+                <div class="combo-box">
+                    <h3>Combo</h3>
+                    <div id="combo">0</div>
                 </div>
                 <div class="controls">
                     <button id="start-btn">Start AI</button>
                     <button id="pause-btn">Pause</button>
                     <button id="reset-btn">Reset</button>
                 </div>
+                <div id="leaderboard-panel" class="leaderboard-panel"></div>
+                <div id="tournament-admin" class="tournament-admin-panel"></div>
+                <div class="settings-box">
+                    <h3>Settings</h3>
+                    <div style="margin-bottom:8px;">
+                        <label><input type="checkbox" id="crt-toggle"> CRT Filter</label>
+                    </div>
+                    <div id="crt-intensity-controls" style="margin-bottom:6px;display:none;">
+                        <label>CRT Intensity:</label>
+                        <select id="crt-intensity">
+                            <option value="low">Low</option>
+                            <option value="medium">Medium</option>
+                            <option value="high">High</option>
+                        </select>
+                    </div>
+                </div>
             </div>
-            <div class="game-container">
-                <canvas id="game-canvas" width="300" height="600"></canvas>
+            <div class="game-container crt-parent">
+                <div id="crt-wrapper">
+                    <canvas id="game-canvas" width="300" height="600"></canvas>
+                    <div id="crt-scanlines-overlay" class="crt-scanlines" style="display:none"></div>
+                </div>
+                <div id="combo-effect" style="display:none"></div>
             </div>
         </div>
+        <div id="player-profile" class="player-profile"></div>
+        <div id="tournament-bracket-panel" class="tournament-bracket-panel"></div>
     </div>
-    
+    <audio id="combo-sound" src="js/combo.mp3" preload="auto"></audio>
     <script src="js/game.js"></script>
     <script src="js/ai-player.js"></script>
     <script src="js/renderer.js"></script>
+    <script src="js/theme.js"></script>
+    <script src="js/tournament.js"></script>
+    <script src="js/matchmaking.js"></script>
     <script src="js/main.js"></script>
+    <script>
+        // Tournament init
+        window.tournamentConfig = {
+            players: [],
+            size: 8,
+            bestOf: 3,
+            admin: null,
+            name: 'Auto-Tetris Open',
+            seedByElo: true
+        };
+        // Mock players for demo
+        for (let i=0;i<8;i++)
+            window.tournamentConfig.players.push({id:'demo'+i, name:'AI-'+i, rating:1500+i*25});
+        window.tournament = new Tournament(window.tournamentConfig);
+        window.tournament.renderBracketTree('tournament-bracket-panel');
+        window.tournament.adminControls('tournament-admin');
+    </script>
+    <script src="js/crt-filter.js"></script>
 </body>
 </html>
