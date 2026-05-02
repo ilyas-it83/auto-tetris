@@ -1,118 +1,133 @@
-// matchmaking.js - Skill-based matchmaking with ELO for Tetris
-(function(global) {
-// ELO Calculation
-function getKFactor(player) {
-    return player.gamesPlayed < 10 ? 32 : 16;
-}
-function getExpected(playerELO, opponentELO) {
-    return 1 / (1 + Math.pow(10, (opponentELO - playerELO) / 400));
-}
-function calculateNewElo(player, opponent, actual) {
-    var K = getKFactor(player);
-    var expected = getExpected(player.rating, opponent.rating);
-    return Math.round(player.rating + K * (actual - expected));
-}
-function updateRatings(player1, player2, result1) {
-    // result1: 1=win, 0=loss, 0.5=draw
-    var result2 = 1 - result1;
-    var new1 = calculateNewElo(player1, player2, result1);
-    var new2 = calculateNewElo(player2, player1, result2);
-    player1.rating = new1;
-    player2.rating = new2;
-    player1.gamesPlayed = (player1.gamesPlayed||0) + 1;
-    player2.gamesPlayed = (player2.gamesPlayed||0) + 1;
-    // Fix: Remove provisional if gamesPlayed >= 10
-    player1.isProvisional = player1.gamesPlayed < 10 ? true : false;
-    player2.isProvisional = player2.gamesPlayed < 10 ? true : false;
-    if (!player1.ratingHistory) player1.ratingHistory = [];
-    if (!player2.ratingHistory) player2.ratingHistory = [];
-    player1.ratingHistory.push({rating: new1});
-    player2.ratingHistory.push({rating: new2});
-}
-// Matchmaking Queue
-var waiting = [];
-var matches = [];
-var queueTimer = {};
+// matchmaking.js
+(function(root, factory) {
+    if (typeof define === 'function' && define.amd) {
+        define([], factory);
+    } else if (typeof module === 'object' && module.exports) {
+        module.exports = factory();
+    } else {
+        root.Matchmaking = factory();
+    }
+}(typeof self !== 'undefined' ? self : (typeof global !== 'undefined' ? global : this), function() {
 
-function addToQueue(player, cb) {
-    removeFromQueue(player);
-    var now = Date.now();
-    var timer = setTimeout(function() {
-        // If not matched in 60s, expand search
-        findMatch(player, true, cb);
-    }, 60000);
-    queueTimer[player.id] = timer;
-    waiting.push({player: player, since: now, cb: cb});
-    findMatch(player, false, cb);
-}
-function removeFromQueue(player) {
-    for (var i = 0; i < waiting.length; ++i) {
-        if (waiting[i].player.id === player.id) {
-            if (queueTimer[player.id]) clearTimeout(queueTimer[player.id]);
-            waiting.splice(i,1);
-            break;
+    // ELO Calculation
+    function calculateElo(playerElo, opponentElo, actual, gamesPlayed) {
+        // Provisional: K=32 for first 10 games, then K=16
+        var K = gamesPlayed < 10 ? 32 : 16;
+        var expected = 1 / (1 + Math.pow(10, (opponentElo - playerElo) / 400));
+        var newElo = Math.round(playerElo + K * (actual - expected));
+        return newElo;
+    }
+
+    // Player object
+    function Player(id, name) {
+        this.id = id;
+        this.name = name;
+        this.rating = 1500;
+        this.isProvisional = true;
+        this.gamesPlayed = 0;
+        this.ratingHistory = [{rating: 1500}];
+        this.matchHistory = [];
+    }
+    Player.prototype.updateRating = function(opponentElo, result) {
+        // result: 1 win, 0 loss, 0.5 draw
+        var prev = this.rating;
+        this.rating = calculateElo(this.rating, opponentElo, result, this.gamesPlayed);
+        this.gamesPlayed++;
+        this.isProvisional = this.gamesPlayed < 10;
+        this.ratingHistory.push({rating: this.rating});
+    };
+    Player.prototype.addMatch = function(match) {
+        this.matchHistory.push(match);
+    };
+    // Profile display provided in main.js
+
+    // Matchmaking Queue
+    function MatchQueue() {
+        this.queue = [];
+        this.waitingTimers = {};
+        this.maxWait = 60000; // 60 sec
+        this.rangeStep = 100;
+        this.baseRange = 200;
+    }
+    MatchQueue.prototype.joinQueue = function(player, callback) {
+        var self = this;
+        var range = this.baseRange;
+        var startTime = Date.now();
+        var matched = false;
+        function tryMatch() {
+            for (var i = 0; i < self.queue.length; i++) {
+                var other = self.queue[i];
+                if (other.id === player.id) continue;
+                var diff = Math.abs(other.rating - player.rating);
+                if (diff <= range) {
+                    // Found!
+                    self.queue.splice(i, 1);
+                    matched = true;
+                    callback(other);
+                    clearTimeout(self.waitingTimers[player.id]);
+                    delete self.waitingTimers[player.id];
+                    return;
+                }
+            }
+            // No match
+            if (Date.now() - startTime > self.maxWait) {
+                // Expand range
+                range += self.rangeStep;
+                startTime = Date.now();
+            }
+            if (!matched) {
+                self.waitingTimers[player.id] = setTimeout(tryMatch, 500);
+            }
         }
+        self.queue.push(player);
+        tryMatch();
+    };
+    MatchQueue.prototype.leaveQueue = function(player) {
+        this.queue = this.queue.filter(p => p.id !== player.id);
+        if (this.waitingTimers[player.id]) {
+            clearTimeout(this.waitingTimers[player.id]);
+            delete this.waitingTimers[player.id];
+        }
+    };
+
+    // Leaderboard
+    function Leaderboard(players) {
+        this.players = players || [];
     }
-}
-function findMatch(player, expand, cb) {
-    var entry = waiting.find(function(w) {return w.player.id === player.id});
-    if (!entry) return;
-    var range = expand ? 600 : 200;
-    var candidates = waiting.filter(function(w) {
-        return w.player.id !== player.id &&
-            Math.abs(w.player.rating - player.rating) <= range;
-    });
-    if (candidates.length) {
-        // Prefer closest rating
-        candidates.sort(function(a,b) {
-            return Math.abs(a.player.rating-player.rating) - Math.abs(b.player.rating-player.rating);
+    Leaderboard.prototype.setPlayers = function(players) {
+        this.players = players;
+    };
+    Leaderboard.prototype.getSorted = function() {
+        return this.players.slice().sort(function(a,b){return b.rating - a.rating;});
+    };
+    Leaderboard.prototype.render = function() {
+        if (typeof document === 'undefined') return;
+        var board = document.getElementById('leaderboard-panel');
+        if (!board) {
+            board = document.createElement('div');
+            board.id = 'leaderboard-panel';
+            board.className = 'leaderboard-panel';
+            document.body.appendChild(board);
+        }
+        var sorted = this.getSorted();
+        var html = '<h3>Leaderboard</h3><table style="width:100%;margin:auto"><tr><th>Rank</th><th>Name</th><th>ELO</th>';
+        html += '</tr>';
+        sorted.forEach(function(p, i) {
+            html += '<tr>'+
+                '<td>'+(i+1)+'</td>'+
+                '<td>'+p.name+'</td>'+
+                '<td>'+p.rating+(p.isProvisional?' <span style="color:#ffd700;font-size:0.9em" title="Provisional">(P)</span>':'')+'</td>'+
+                '</tr>';
         });
-        var matchEntry = candidates[0];
-        // Remove both from queue
-        removeFromQueue(player);
-        removeFromQueue(matchEntry.player);
-        // Create match
-        var match = {
-            id: 'm'+Date.now()+Math.floor(Math.random()*100000),
-            players: [player, matchEntry.player],
-            started: Date.now(),
-            rated: true
-        };
-        matches.push(match);
-        if (typeof cb === 'function') cb(match);
-        if (typeof matchEntry.cb === 'function') matchEntry.cb(match);
-        return match;
-    }
-}
-// Leaderboard
-function ratingSort(a,b) {
-    return b.rating - a.rating;
-}
-function getLeaderboard(players) {
-    return players.slice().sort(ratingSort);
-}
-// Export/globalize
-var Matchmaking = {
-    ELO: {
-        getKFactor: getKFactor,
-        getExpected: getExpected,
-        calculateNewElo: calculateNewElo,
-        updateRatings: updateRatings
-    },
-    queue: {
-        add: addToQueue,
-        remove: removeFromQueue
-    },
-    getLeaderboard: getLeaderboard,
-    matches: matches,
-    waiting: waiting
-};
-if (typeof window !== 'undefined') {
-    window.Matchmaking = Matchmaking;
-}
-if (typeof module !== 'undefined' && module.exports) {
-    module.exports = Matchmaking;
-} else if (typeof global !== 'undefined') {
-    global.Matchmaking = Matchmaking;
-}
-})(typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : this));
+        html += '</table>';
+        board.innerHTML = html;
+    };
+
+    // Export
+    return {
+        calculateElo: calculateElo,
+        Player: Player,
+        MatchQueue: MatchQueue,
+        Leaderboard: Leaderboard
+    };
+}));

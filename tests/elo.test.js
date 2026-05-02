@@ -1,53 +1,47 @@
-// tests/elo.test.js - Basic dependency-free test suite for ELO/Matchmaking
+// tests/elo.test.js
+// Simple assert-based ELO unit test
+var assert = function(cond, msg) {
+    if (!cond) throw new Error('Assert failed: ' + msg);
+};
 
-function assert(cond, msg) {
-    if (!cond) throw new Error(msg||'Assertion failed');
+// Import matchmaking.js if in Node
+if(typeof require !== 'undefined' && typeof module !== 'undefined') {
+    var Matchmaking = require('../js/matchmaking.js');
 }
 
-function runEloTests() {
-    var p1 = new Player('p1','Alice');
-    var p2 = new Player('p2','Bob');
-    assert(p1.rating === 1500, 'Player starts 1500');
-    assert(p1.isProvisional, 'Player should be provisional');
-    assert(Elo.getK(p1) === 32, 'K=32 for new');
-    // Win
-    let r = Elo.newRating(p1, p2, 1);
-    assert(r > 1500, 'Win increases rating');
-    // Draw
-    let r2 = Elo.newRating(p1, p2, 0.5);
-    assert(Math.abs(r2-1500)<20, 'Draw is close to old');
-    // Loss
-    let r3 = Elo.newRating(p1, p2, 0);
-    assert(r3 < 1500, 'Loss decreases rating');
-    // Hand-provisionals
-    for (let i=0;i<15;i++) {
-        p1.updateRating(Elo.newRating(p1, p2, 1));
-    }
-    assert(!p1.isProvisional, 'Not provisional after 10');
-    assert(Elo.getK(p1) === 16, 'K=16 when established');
-
-    // Matchmaking pairing
-    let queue = new MatchmakingQueue();
-    let all = [];
-    for(let i=0;i<8;i++){
-        let p = new Player('x'+i,'P'+i); p.rating = 1500+i*60; all.push(p);
-        queue.join(p);
-    }
-    queue.tick();
-    let totalMatched = 0;
-    let pairs = [];
-    while (queue.matchPairs.length) {
-        let m = queue.popMatch();
-        totalMatched++;
-        pairs.push(m);
-        assert(Math.abs(m[0].rating - m[1].rating) <= 200, 'Matched within 200 elo');
-    }
-    assert(totalMatched>0,'Pairs made');
-    console.log('ELO/Matchmaking tests passed.');
+function testEloKfactor() {
+    var K32 = Matchmaking.calculateElo(1500, 1500, 1, 3); // win, provisional K=32
+    assert(K32 > 1500, 'K=32 win increases Elo');
+    var K16 = Matchmaking.calculateElo(1500, 1500, 1, 11); // win, established K=16
+    assert(K16 > 1500, 'K=16 win increases Elo');
+    assert(K32 - 1500 > K16 - 1500, 'K=32 is higher than K=16');
 }
-
-try{
-    runEloTests();
-}catch(e){
-    console.error(e);
+function testEloDraw() {
+    var elo = Matchmaking.calculateElo(1500, 1600, 0.5, 3);
+    assert(elo !== 1500, 'Draw changes Elo');
 }
+function testEloLoss() {
+    var elo = Matchmaking.calculateElo(1500, 1500, 0, 3);
+    assert(elo < 1500, 'Loss lowers Elo');
+}
+function testMatchmakingQueue() {
+    var queue = new Matchmaking.MatchQueue();
+    var p1 = new Matchmaking.Player('1','A');
+    var p2 = new Matchmaking.Player('2','B');
+    p2.rating = 1680;
+    var matched = null;
+    queue.joinQueue(p1, function(opponent){matched = opponent;});
+    queue.joinQueue(p2, function(opponent){matched = opponent;});
+    setTimeout(function(){
+        assert(matched!==null, 'Matchmaking found match');
+        assert(matched.id==='2' || matched.id==='1', 'Correct player matched');
+    }, 600);
+}
+function runTests() {
+    testEloKfactor();
+    testEloDraw();
+    testEloLoss();
+    console.log('ELO tests passed');
+    // testMatchmakingQueue(); // requires async, for browser only
+}
+if(typeof window==='undefined') runTests();

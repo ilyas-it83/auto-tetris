@@ -18,6 +18,7 @@ if (typeof global !== 'undefined' && !global.window) {
     global.Matchmaking = global.Matchmaking || {};
 }
 
+// --- Player & Leaderboard code from matchmaking.js ---
 function Player(id, name) {
     this.id = id;
     this.name = name;
@@ -27,6 +28,16 @@ function Player(id, name) {
     this.ratingHistory = [{rating: 1500}];
     this.matchHistory = [];
 }
+Player.prototype.updateRating = function(opponentElo, result) {
+    var prev = this.rating;
+    this.rating = Matchmaking.calculateElo(this.rating, opponentElo, result, this.gamesPlayed);
+    this.gamesPlayed++;
+    this.isProvisional = this.gamesPlayed < 10;
+    this.ratingHistory.push({rating: this.rating});
+};
+Player.prototype.addMatch = function(match) {
+    this.matchHistory.push(match);
+};
 Player.prototype.displayProfile = function() {
     if (typeof document === 'undefined') return;
     let pf = document.getElementById('player-profile');
@@ -39,11 +50,10 @@ Player.prototype.displayProfile = function() {
     let hist = this.ratingHistory.map(function(entry,i){
         return [i, entry.rating];
     });
-    // Generate SVG graph points
     let svg = '';
     if (hist.length > 1) {
         let w = 200, h = 80, minR = Math.min(...hist.map(r=>r[1])), maxR = Math.max(...hist.map(r=>r[1]));
-        minR = Math.min(minR, 1400); maxR = Math.max(maxR, 1600); // Clamp for more readable graph
+        minR = Math.min(minR, 1400); maxR = Math.max(maxR, 1600);
         let pts = hist.map(function(r,i){
             let x = Math.round(i / (hist.length-1) * (w-8)) + 4;
             let y = Math.round(h-4 - (r[1]-minR)/(maxR-minR)*(h-8)) + 4;
@@ -79,34 +89,60 @@ Leaderboard.prototype.render = function() {
         board.className = 'leaderboard-panel';
         document.body.appendChild(board);
     }
-    // ... omitted for brevity ...
+    let sorted = this.getSorted();
+    let html = '<h3>Leaderboard</h3><table style="width:100%;margin:auto"><tr><th>Rank</th><th>Name</th><th>ELO</th>';
+    html += '</tr>';
+    sorted.forEach(function(p, i) {
+        html += '<tr>'+
+            '<td>'+(i+1)+'</td>'+
+            '<td>'+p.name+'</td>'+
+            '<td>'+p.rating+(p.isProvisional?' <span style="color:#ffd700;font-size:0.9em" title="Provisional">(P)</span>':'')+'</td>'+
+            '</tr>';
+    });
+    html += '</table>';
+    board.innerHTML = html;
 };
 
-// Main game initialization logic
-function initGame() {
-    game = new TetrisGame();
-    ai = new AIPlayer(game);
-    renderer = new Renderer(
-        document.getElementById('game-canvas'),
-        document.getElementById('next-canvas'),
-        game
-    );
-    // Start game loop
-    startGameLoop();
+// --- End Player & Leaderboard code ---
+
+// Simulated online matchmaking for demo purposes
+function startMatchmaking(player) {
+    if (!queue) queue = new Matchmaking.MatchQueue();
+    queue.joinQueue(player, function(opponent) {
+        // Matched with opponent, simulate a game
+        let result = Math.random()<0.5 ? 1 : 0; // Random win/loss
+        player.updateRating(opponent.rating, result);
+        opponent.updateRating(player.rating, 1-result);
+        player.addMatch({opponent: opponent.name, result: result, newRating: player.rating});
+        opponent.addMatch({opponent: player.name, result: 1-result, newRating: opponent.rating});
+        leaderboard.setPlayers(allPlayers);
+        leaderboard.render();
+        player.displayProfile();
+    });
 }
 
-function startGameLoop() {
-    if (gameLoop) clearInterval(gameLoop);
-    gameLoop = setInterval(function() {
-        if (game && !game.gameOver) {
-            // Processing garbage system
-            game.processGarbageQueue();
-            game.updateGarbageVisuals();
-            renderer.drawGrid(); // always keeps visual bar up to date
-        }
-    }, 1000/60);
+if (typeof window !== 'undefined') {
+    window.addEventListener('DOMContentLoaded', function() {
+        // Initialize demo players
+        allPlayers = [
+            new Player('1','Alice'),
+            new Player('2','Bob'),
+            new Player('3','Carol'),
+            new Player('4','Dave'),
+            new Player('5','Eve')
+        ];
+        player = allPlayers[0]; // Alice as current
+        leaderboard = new Leaderboard();
+        leaderboard.setPlayers(allPlayers);
+        leaderboard.render();
+        player.displayProfile();
+        // Demo: match button
+        let matchBtn = document.createElement('button');
+        matchBtn.innerText = 'Find Match';
+        matchBtn.style.margin = '15px';
+        matchBtn.onclick = function() {
+            startMatchmaking(player);
+        };
+        document.body.appendChild(matchBtn);
+    });
 }
-
-window.addEventListener('DOMContentLoaded', function() {
-    initGame();
-});
