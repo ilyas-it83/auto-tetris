@@ -3,25 +3,30 @@ let ai;
 let renderer;
 let gameLoop;
 let aiLoop;
+let garbageTestInterval = null;
 
 function init() {
     const gameCanvas = document.getElementById('game-canvas');
     const nextCanvas = document.getElementById('next-canvas');
-    
     game = new TetrisGame();
     ai = new AIPlayer(game);
     renderer = new Renderer(gameCanvas, nextCanvas, game);
-    
     setupControls();
     renderer.render();
     renderer.updateStats();
+    // Demonstration: periodically send incoming garbage (single-player, for testing visual queue)
+    if (garbageTestInterval) clearInterval(garbageTestInterval);
+    garbageTestInterval = setInterval(() => {
+        if (!game.paused && !game.gameOver) {
+            game.garbageQueue += Math.floor(Math.random() * 2);
+        }
+    }, 3000);
 }
 
 function setupControls() {
     const startBtn = document.getElementById('start-btn');
     const pauseBtn = document.getElementById('pause-btn');
     const resetBtn = document.getElementById('reset-btn');
-    
     startBtn.addEventListener('click', () => {
         if (!gameLoop) {
             startGame();
@@ -31,14 +36,12 @@ function setupControls() {
             startBtn.textContent = 'Start AI';
         }
     });
-    
     pauseBtn.addEventListener('click', () => {
         if (gameLoop) {
             game.paused = !game.paused;
             pauseBtn.textContent = game.paused ? 'Resume' : 'Pause';
         }
     });
-    
     resetBtn.addEventListener('click', () => {
         stopGame();
         game.reset();
@@ -46,26 +49,24 @@ function setupControls() {
         renderer.updateStats();
         document.getElementById('start-btn').textContent = 'Start AI';
         pauseBtn.textContent = 'Pause';
+        if (garbageTestInterval) clearInterval(garbageTestInterval);
     });
 }
 
 function startGame() {
     ai.enable();
     game.paused = false;
-    
     gameLoop = setInterval(() => {
         if (!game.paused && !game.gameOver) {
             renderer.render();
             renderer.updateStats();
         }
-        
         if (game.gameOver) {
             stopGame();
-            alert(`Game Over! Final Score: ${game.score}`);
+            alert(`Game Over! Final Score: ${game.score}\nMax Combo: ${game.getMaxCombo()}`);
             document.getElementById('start-btn').textContent = 'Start AI';
         }
     }, 1000 / 60);
-    
     aiLoop = setInterval(() => {
         if (!game.paused && !game.gameOver) {
             ai.makeMove();
