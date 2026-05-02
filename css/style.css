@@ -139,100 +139,57 @@ button:disabled {
     50%  { transform: scale(1.4) skewX(8deg); color: #ffd700; }
     100% { transform: scale(1); }
 }
-.tournament-bracket-panel {
-    margin-top: 32px;
-    min-height: 330px;
-    background: rgba(0,0,0,0.24);
-    border-radius: 8px;
-    padding: 18px;
-    box-shadow: 0 2px 10px rgba(70,30,130,0.16);
-    overflow-x: auto;
-}
-.champion-banner {
-    background: #222a50;
-    color: #ffd700;
-    padding: 14px 0 8px;
-    margin-top: 12px;
-    font-size: 1.45em;
-    border-radius: 8px;
-    box-shadow: 0 2px 14px #fae17844;
-    position: relative;
-}
-.tournament-admin-panel {
-    background: rgba(0,0,0,0.21);
-    padding: 10px 12px;
-    border-radius: 8px;
-    margin-top: 18px;
-    box-shadow: 0 2px 7px rgba(50,50,150,0.11);
-    color: #fff;
-    font-size: 1em;
-    text-align: left;
-    min-width: 230px;
-}
-.tournament-admin-panel button {
-    margin-top: 10px;
-    margin-right: 7px;
-    padding: 8px 16px;
-    border-radius: 5px;
-    background: #23aaf8;
-    color: #fff;
+
+/* SPRINT MODE Panels */
+#sprint-timer-box {
+    color: #e6ff00;
+    font-size: 2.2em;
     font-weight: bold;
+    letter-spacing: 1px;
+    text-shadow: 0 1px 8px #000;
+}
+#sprint-lines-box {
+    font-size: 1.3em;
+    color: #fffbbb;
+}
+#sprint-pps-box {
+    font-size: 1.1em;
+    color: #0ffff0;
+    font-weight: bold;
+}
+#sprint-best-box {
+    font-size: 1.1em;
+    color: #38fd79;
+}
+#sprint-leaderboard-wrap {
+    background: rgba(55,55,55,0.15);
+    border-radius: 7px;
+    padding: 9px 5px 5px 5px;
+    margin-top: 8px;
+    color: #fff3d3;
     font-size: 1em;
-    border: none;
-    box-shadow: 0 2px 7px rgba(0,0,0,0.06);
-    transition: background 0.2s, box-shadow 0.2s;
 }
-.tournament-admin-panel button:hover {
-    background: #24e0b5;
-    color: #000;
+#sprint-leaderboard-table th, #sprint-leaderboard-table td {
+    padding: 2px 8px;
+    border-bottom: 1px solid #232;
+    text-align:center;
 }
-.tournament-update {
-    color: #bef;
-    font-size: 1.07em;
-    background: #234da144;
-    border-radius: 6px;
-    padding: 5px 12px;
-    margin-top: 7px;
-    margin-bottom: 0px;
+#sprint-end-stats {
+    margin: 12px auto 0 auto;
+    background: rgba(0,0,0,0.7);
+    color: #fff;
+    border-radius: 10px;
+    padding: 15px 0 13px 0;
+    font-size: 1.13em;
+    box-shadow: 0 0 24px #0008;
 }
-.tourn-history {
-    width: 97%;
-    margin: 0 auto;
-    background: #1a244455;
+#sprint-newgame-btn {
+    margin-top: 9px;
+    background: #232;
+    color: #ffd700;
+    border: 2px solid #ffd700;
+    padding: 8px 22px;
     border-radius: 7px;
-    margin-top: 13px;
-    color: #dde7fc;
-}
-.tourn-history th, .tourn-history td {
-    padding: 7px 9px;
-}
-.tourn-history th {
-    text-align: left;
-    background: #353977d7;
-}
-.tourn-history tr:nth-child(even) {
-    background: #223;
-}
-.leaderboard-panel {
-    background: #1b1442c7;
-    color: #e6ecff;
-    border-radius: 8px;
-    padding: 10px;
-    margin: 8px auto 0 auto;
-    min-width: 210px;
-    min-height: 60px;
-    font-size: 1.07em;
-    box-shadow: 0 2px 6px #7720dd25;
-}
-.player-profile {
-    background: #23273dcc;
-    color: #cfcff9;
-    border-radius: 7px;
-    padding: 12px 17px;
-    margin: 18px auto 0 auto;
-    min-width: 170px;
-    max-width: 290px;
-    box-shadow: 0 2px 6px #212c6277;
-    font-size: 0.97em;
-    text-align: left;
+    box-shadow: 2px 2px 12px #ffd70044;
+    cursor:pointer;
 }

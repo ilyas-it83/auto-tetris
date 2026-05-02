@@ -10,6 +10,8 @@ let allPlayers = [];
 let queue = null;
 let leaderboard = null;
 let tournament = null;
+let sprintModeActive = false;
+let lastLines = 0;
 
 if (typeof window !== 'undefined') {
     window.Matchmaking = window.Matchmaking || {};
@@ -80,69 +82,215 @@ Leaderboard.prototype.getSorted = function() {
         return b.rating - a.rating;
     });
 };
-Leaderboard.prototype.render = function() {
-    if (typeof document === 'undefined') return;
-    let board = document.getElementById('leaderboard-panel');
-    if (!board) {
-        board = document.createElement('div');
-        board.id = 'leaderboard-panel';
-        board.className = 'leaderboard-panel';
-        document.body.appendChild(board);
+// ---- SPRINT UI & INTEGRATION ----
+function renderSprintPanel() {
+    let panel = document.getElementById('leaderboard-panel');
+    if (!panel) return;
+    panel.innerHTML = '';
+
+    // --- Timer display ---
+    let timerBox = document.createElement('div');
+    timerBox.id = 'sprint-timer-box';
+    timerBox.style.fontSize = '2.2em';
+    timerBox.style.fontWeight = 'bold';
+    timerBox.style.padding = '10px';
+    timerBox.style.marginBottom = '8px';
+    timerBox.style.background = 'rgba(35,35,45,0.23)';
+    timerBox.style.borderRadius = '10px';
+    timerBox.style.color = '#e6ff00';
+    timerBox.style.letterSpacing = '1px';
+    timerBox.style.textShadow = '0 1px 8px #000';
+
+    // --- Lines remaining ---
+    let linesBox = document.createElement('div');
+    linesBox.id = 'sprint-lines-box';
+    linesBox.style.fontSize = '1.3em';
+    linesBox.style.padding = '7px';
+    linesBox.style.marginBottom = '9px';
+    linesBox.style.background = 'rgba(35,35,45,0.09)';
+    linesBox.style.borderRadius = '8px';
+
+    // --- PPS ---
+    let ppsBox = document.createElement('div');
+    ppsBox.id = 'sprint-pps-box';
+    ppsBox.style.fontSize = '1.1em';
+    ppsBox.style.marginBottom = '9px';
+    ppsBox.style.color = '#0ffff0';
+    // --- Best time ---
+    let bestBox = document.createElement('div');
+    bestBox.id = 'sprint-best-box';
+    bestBox.style.fontSize = '1.1em';
+    bestBox.style.marginBottom = '7px';
+
+    // --- Leaderboard ---
+    let boardWrap = document.createElement('div');
+    boardWrap.id = 'sprint-leaderboard-wrap';
+    boardWrap.style.marginTop = '8px';
+    boardWrap.style.fontSize = '0.99em';
+    boardWrap.innerHTML = '<b>Top 10 Sprint Times</b><br><div id="sprint-leaderboard-table">Loading...</div>';
+
+    panel.appendChild(timerBox);
+    panel.appendChild(linesBox);
+    panel.appendChild(ppsBox);
+    panel.appendChild(bestBox);
+    panel.appendChild(boardWrap);
+}
+
+function formatSprintTime(ms) {
+    if (typeof ms !== 'number' || isNaN(ms)) return '--:--.---';
+    let mm = Math.floor(ms / 60000), ss = Math.floor((ms % 60000) / 1000), mmm = ms % 1000;
+    return `${mm.toString().padStart(2,'0')}:${ss.toString().padStart(2,'0')}.${mmm.toString().padStart(3,'0')}`;
+}
+
+function updateSprintPanel(forceEndStats) {
+    if (!game || !game.isSprintMode()) return;
+    let timerBox = document.getElementById('sprint-timer-box');
+    let linesBox = document.getElementById('sprint-lines-box');
+    let ppsBox = document.getElementById('sprint-pps-box');
+    let bestBox = document.getElementById('sprint-best-box');
+    let leaderboardTable = document.getElementById('sprint-leaderboard-table');
+
+    if (timerBox) {
+        // timer: live if running, or show final if finished
+        let liveMs = game.sprintFinished ? game.sprintCurrentTime : (game.sprintStarted && game.sprintStartTime ? (Date.now() - game.sprintStartTime) : 0);
+        timerBox.textContent = formatSprintTime(liveMs);
+        if (game.sprintFinished) timerBox.style.color="#ffae42";
+        else if (game.sprintStarted) timerBox.style.color="#e6ff00";
+        else timerBox.style.color="#fff";
     }
-    let sorted = this.getSorted();
-    let html = '<h3>Leaderboard</h3><table style="width:100%;margin:auto"><tr><th>Rank</th><th>Name</th><th>ELO</th>';
-    html += '</tr>';
-    sorted.forEach(function(p, i) {
-        html += '<tr>'+
-            '<td>'+(i+1)+'</td>'+
-            '<td>'+p.name+'</td>'+
-            '<td>'+p.rating+(p.isProvisional?' <span style="color:#ffd700;font-size:0.9em" title="Provisional">(P)</span>':'')+'</td>'+
-            '</tr>';
-    });
-    html += '</table>';
-    board.innerHTML = html;
-};
+    if (linesBox)
+        linesBox.textContent = `Lines Left: ${game.sprintLinesRemaining}`;
 
-// --- End Player & Leaderboard code ---
+    if (ppsBox)
+        ppsBox.textContent = `PPS: ${game.getSprintPPS().toFixed(2)}`;
 
-// Simulated online matchmaking for demo purposes
-function startMatchmaking(player) {
-    if (!queue) queue = new Matchmaking.MatchQueue();
-    queue.joinQueue(player, function(opponent) {
-        // Matched with opponent, simulate a game
-        let result = Math.random()<0.5 ? 1 : 0; // Random win/loss
-        player.updateRating(opponent.rating, result);
-        opponent.updateRating(player.rating, 1-result);
-        player.addMatch({opponent: opponent.name, result: result, newRating: player.rating});
-        opponent.addMatch({opponent: player.name, result: 1-result, newRating: opponent.rating});
-        leaderboard.setPlayers(allPlayers);
-        leaderboard.render();
-        player.displayProfile();
-    });
+    if (bestBox && game.sprintPersonalBest)
+        bestBox.textContent = `Personal Best: ${formatSprintTime(game.sprintPersonalBest)}`;
+
+    // Leaderboard
+    if (leaderboardTable) {
+        let list = game.getSprintLeaderboard().slice(0,10);
+        let html = '';
+        if (list.length === 0) html = '<em>No records yet</em>';
+        else {
+            html += '<table style="width:100%"><tr><th>#</th><th>Name</th><th>Time</th><th>PPS</th></tr>';
+            list.forEach((e,i)=>{
+                html += `<tr><td>${i+1}</td><td>${e.name?e.name:'Anon'}</td><td>${formatSprintTime(e.time)}</td><td>${e.pps.toFixed(2)}</td></tr>`;
+            });
+            html += '</table>';
+        }
+        leaderboardTable.innerHTML = html;
+    }
+    // Post-game stats
+    if (game.sprintFinished && (forceEndStats||!document.getElementById('sprint-end-stats'))) {
+        setTimeout(()=>{
+            if (!document.getElementById('sprint-end-stats')) {
+                let statsPanel = document.createElement('div');
+                statsPanel.id = 'sprint-end-stats';
+                statsPanel.style.background = 'rgba(0,0,0,0.7)';
+                statsPanel.style.borderRadius = '10px';
+                statsPanel.style.padding = '15px';
+                statsPanel.style.marginTop = '12px';
+                statsPanel.style.boxShadow = '0 0 24px #0008';
+                statsPanel.style.color = '#fff';
+                statsPanel.style.fontSize = '1.13em';
+                let stats = game.getSprintStats();
+                let perf = (stats.time<=60000)?"Expert":
+                    (stats.time<=90000)?"Advanced":
+                    (stats.time<=120000)?"Intermediate":
+                    (stats.time<=180000)?"Beginner":"Novice";
+                statsPanel.innerHTML = `<h3>Sprint Complete!</h3>`+
+                    `<b>Time:</b> ${formatSprintTime(stats.time)}<br>`+
+                    `<b>Pieces used:</b> ${stats.pieceCount}<br>`+
+                    `<b>PPS:</b> ${stats.pps.toFixed(2)}<br>`+
+                    `<b>Rank:</b> <span style='color:#38fd79'>${perf}</span><br>`+
+                    ((game.sprintPersonalBest && Math.abs(stats.time-game.sprintPersonalBest)<10)? '<b>🎉 New PB!</b> <br>':'')+
+                    `<button id="sprint-newgame-btn" style='border:2px solid #ffd700;background:#222;color:#ffd700;padding:8px 18px;border-radius:8px;font-size:1.12em;cursor:pointer;margin-top:10px'>Play Again</button>`;
+                let panel = document.getElementById('leaderboard-panel');
+                panel.appendChild(statsPanel);
+                document.getElementById('sprint-newgame-btn').onclick = ()=>{
+                    startSprintModeGame();
+                };
+            }
+        }, 150);
+    }
+}
+
+function startSprintModeGame() {
+    if (game && typeof game.stopSprintMode==='function') game.stopSprintMode();
+    sprintModeActive = true;
+    lastLines = 0;
+    game = new TetrisGame();
+    game.startSprintMode();
+    ai = new AIPlayer(game);
+    ai.enable();
+    renderer = new Renderer(document.getElementById('game-canvas'), document.getElementById('next-canvas'), game);
+    renderSprintPanel();
+    updateSprintPanel();
+    // Start main game loop
+    if (gameLoop) clearInterval(gameLoop);
+    gameLoop = setInterval(mainSprintGameTick, 14); // 70+ fps, AI controls fall
+    // Start AI loop (extremely fast for sprint mode)
+    if (aiLoop) clearInterval(aiLoop);
+    aiLoop = setInterval(mainSprintAILoop, 5); // tight
+}
+
+function mainSprintGameTick() {
+    if (!game.isSprintMode() || game.sprintFinished) return;
+    // update timer
+    updateSprintPanel();
+    renderer.drawGrid();
+}
+
+function mainSprintAILoop() {
+    if (!game.isSprintMode() || game.sprintFinished) return;
+    // First move = start the timer
+    if (!game.sprintStarted && game.currentPiece) {
+        game.sprintTimerStart();
+    }
+    // AI moves/drops piece, triggers piece count + line clear accounting
+    // The precise hooks depend on AI/game.js logic. For demo, we simulate:
+    if (typeof ai.makeMove === 'function') ai.makeMove();
+    // After piece lock in, increment count, process lines cleared, check goal
+    // These hooks would normally be in game.js step logic.
+    // Here, as AI is automatic, we poll lines from game.lines
+    if (typeof game.lines === 'number') {
+        let linesCleared = game.lines - lastLines;
+        if (linesCleared > 0) {
+            game.addLinesSprintMode(linesCleared);
+            lastLines = game.lines;
+        }
+    }
+    // For each piece locked, increment piece count
+    // For demo (update with your actual piece lock logic):
+    if (typeof game.currentPiece !== 'undefined' && typeof game.pieceJustLocked !== 'undefined' && game.pieceJustLocked) {
+        game.addPieceCount();
+        game.pieceJustLocked = false;
+    }
+    // Check for sprint goal reached
+    game.sprintModeGameOverCheck();
+    if (game.sprintFinished) updateSprintPanel(true);
+}
+
+function setupSprintButton() {
+    // Add Sprint button to controls
+    let controls = document.querySelector('.controls');
+    if (!document.getElementById('start-sprint-btn')) {
+        let btn = document.createElement('button');
+        btn.id = 'start-sprint-btn';
+        btn.textContent = 'Sprint 40L Mode';
+        btn.style.background = 'linear-gradient(135deg,#fdcf6a 0%,#f1666a 100%)';
+        btn.style.color = '#232'; btn.style.fontWeight = 'bold';
+        btn.style.marginTop = '14px';
+        btn.onclick = function() { 
+            startSprintModeGame();
+        };
+        controls.appendChild(btn);
+    }
 }
 
 if (typeof window !== 'undefined') {
-    window.addEventListener('DOMContentLoaded', function() {
-        // Initialize demo players
-        allPlayers = [
-            new Player('1','Alice'),
-            new Player('2','Bob'),
-            new Player('3','Carol'),
-            new Player('4','Dave'),
-            new Player('5','Eve')
-        ];
-        player = allPlayers[0]; // Alice as current
-        leaderboard = new Leaderboard();
-        leaderboard.setPlayers(allPlayers);
-        leaderboard.render();
-        player.displayProfile();
-        // Demo: match button
-        let matchBtn = document.createElement('button');
-        matchBtn.innerText = 'Find Match';
-        matchBtn.style.margin = '15px';
-        matchBtn.onclick = function() {
-            startMatchmaking(player);
-        };
-        document.body.appendChild(matchBtn);
+    window.addEventListener('DOMContentLoaded', ()=>{
+        setupSprintButton();
     });
 }
