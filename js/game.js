@@ -15,7 +15,7 @@
             t = Math.imul(t ^ (t >>> 15), t | 1);
             t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
             return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-        }
+        };
     }
 
     class TetrisGame {
@@ -71,150 +71,226 @@
             // For AI/backward compat...
             this.aiAutoPlay = false;
         }
-/* ...existing game logic methods... */
-
-        // Add garbage line system methods here
-        // Called after line clear/special move
-        handleGarbageSend(lineClearCount, tSpinType, comboActive, backToBack) {
-            // Accepts: lineClearCount (1-4), tSpinType ('mini', 1, 2, 3, null), comboActive (bool), backToBack (bool)
-            let garbageToSend = 0;
-            // Line clear formula: 1=0, 2=1, 3=2, 4=4
-            if (lineClearCount === 2) garbageToSend = 1;
-            else if (lineClearCount === 3) garbageToSend = 2;
-            else if (lineClearCount === 4) garbageToSend = 4;
-            // T-spin bonuses
-            if (tSpinType === 'mini') garbageToSend += 1;
-            else if (tSpinType === 1) garbageToSend += 2;
-            else if (tSpinType === 2) garbageToSend += 4;
-            else if (tSpinType === 3) garbageToSend += 6;
-            // Combo multiplier
-            if (comboActive && this.comboChain > 0) {
-                garbageToSend += this.comboChain; // Combo chain: +1 per active combo
-            }
-            // Cancel back-to-back garbage
-            if (backToBack && this.pendingIncomingGarbage > 0) {
-                // If immediately after Tetris or T-spin, cancel incoming
-                let cancelled = Math.min(garbageToSend, this.pendingIncomingGarbage);
-                this.pendingIncomingGarbage -= cancelled;
-                garbageToSend -= cancelled;
-                this.garbageNotify.timer = 36;
-                this.garbageNotify.received = cancelled;
-            }
-            // Queue outgoing garbage to opponent
-            this.pendingSentGarbage = garbageToSend;
-            this.visualOutgoingGarbage = garbageToSend;
-            this.garbageNotify.sent = garbageToSend;
-            this.garbageNotify.timer = 36;
-            // Show visual queue
-            this.incomingGarbageBar = this.pendingIncomingGarbage;
-            return garbageToSend;
-        }
-
-        // Called to add incoming garbage (simulate opponent sending garbage)
-        receiveGarbage(garbageCount) {
-            if (!garbageCount || garbageCount <= 0) return;
-            this.pendingIncomingGarbage += garbageCount;
-            this.visualIncomingGarbage = garbageCount;
-            this.incomingGarbageBar = this.pendingIncomingGarbage;
-            this.garbageNotify.received = garbageCount;
-            this.garbageNotify.timer = 36;
-        }
-
-        // Called in game loop to process garbage
-        processGarbageQueue() {
-            // If pending garbage, apply rising (animated)
-            if (this.pendingIncomingGarbage > 0 && !this.garbageRisingEvent) {
-                // Prepare garbage rows
-                this.garbageRiseRows = [];
-                for (let i = 0; i < this.pendingIncomingGarbage; i++) {
-                    this.garbageRiseRows.push(this.createGarbageRow());
-                }
-                this.garbageRisingEvent = true;
-                this.garbageRiseTimer = 0;
-            }
-            // Animate garbage rise
-            if (this.garbageRisingEvent && this.garbageRiseRows.length > 0) {
-                this.garbageRiseTimer++;
-                if (this.garbageRiseTimer >= 24) { // rising duration
-                    // Apply garbage rows to bottom of board
-                    for (let row of this.garbageRiseRows) {
-                        this.grid.pop();
-                        this.grid.unshift(row);
-                    }
-                    this.garbageRisingEvent = false;
-                    this.garbageRiseTimer = 0;
-                    this.garbageRiseRows = [];
-                    this.pendingIncomingGarbage = 0;
-                    this.visualIncomingGarbage = 0;
-                    this.incomingGarbageBar = 0;
-                }
-            }
-        }
-
-        // Visual update (to be called after each move)
-        updateGarbageVisuals() {
-            this.incomingGarbageBar = this.pendingIncomingGarbage;
-        }
-
-        // Generate garbage row with random hole
-        createGarbageRow() {
-            let row = [];
-            let hole = Math.floor(this.garbagePRNG() * this.cols);
-            for (let c = 0; c < this.cols; c++) {
-                row.push(c === hole ? 0 : 'garbage');
-            }
-            return row;
-        }
-
-        // For visual feedback (red bar, notification)
-        getIncomingGarbageBar() {
-            return this.incomingGarbageBar || 0;
-        }
-
-        getOutgoingGarbage() {
-            return this.visualOutgoingGarbage || 0;
-        }
-
-        getGarbageNotify() {
-            return this.garbageNotify || {sent:0,received:0,timer:0};
-        }
-        // Combo logic (already present)
-        // ...existing combo logic...
-        // createGrid and other game logic methods
         createGrid() {
             let arr = [];
             for (let r = 0; r < this.rows; r++) {
-                arr.push(new Array(this.cols).fill(0));
+                arr.push(Array(this.cols).fill(0));
             }
             return arr;
         }
         getPieceDefinitions() {
-            // Default Tetris shapes
+            // (Standard Tetris shapes)
             return {
-                I: {
-                    shape: [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]], color: '#00fff7',
-                },
-                O: {
-                    shape: [[1,1],[1,1]], color: '#ffe900',
-                },
-                T: {
-                    shape: [[0,1,0],[1,1,1],[0,0,0]], color: '#a500ff',
-                },
-                S: {
-                    shape: [[0,1,1],[1,1,0],[0,0,0]], color:'#00d700',
-                },
-                Z: {
-                    shape: [[1,1,0],[0,1,1],[0,0,0]], color:'#ff2400',
-                },
-                J: {
-                    shape: [[1,0,0],[1,1,1],[0,0,0]], color:'#0031fb',
-                },
-                L: {
-                    shape: [[0,0,1],[1,1,1],[0,0,0]], color:'#ff9500',
-                }
+                I: { color: '#29f', shape: [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]] },
+                O: { color: '#fe2', shape: [[1,1],[1,1]] },
+                T: { color: '#b26ff7', shape: [[0,1,0],[1,1,1],[0,0,0]] },
+                S: { color: '#5fc979', shape: [[0,1,1],[1,1,0],[0,0,0]] },
+                Z: { color: '#ef5350', shape: [[1,1,0],[0,1,1],[0,0,0]] },
+                J: { color: '#3161bd', shape: [[1,0,0],[1,1,1],[0,0,0]] },
+                L: { color: '#ffa726', shape: [[0,0,1],[1,1,1],[0,0,0]] },
             };
         }
-        // ...rest of the Tetris game code (piece logic, scoring, etc.)...
-    }
+        // ... Other methods for piece handling, dropping, AI, scoring etc
+
+        // === Garbage Line System Implementation === //
+        // Main entry after a piece locks/lines clear
+        handlePostClearActions(clearInfo) {
+            // clearInfo = { linesCleared: n, tspin: 'mini'|'single'|...|null, combo: int, backToBack: bool }
+            if (!clearInfo) return;
+            const lines = clearInfo.linesCleared || 0;
+            const tspin = clearInfo.tspin || null;
+            const combo = clearInfo.combo || 0;
+            const backToBack = clearInfo.backToBack || false;
+            // --- Determine garbage to send ---
+            const sent = this.calculateGarbageSent(lines, tspin, combo, backToBack);
+            // If there's cancelable incoming garbage, cancel it first
+            if (sent > 0 && this.pendingIncomingGarbage > 0) {
+                const canceled = Math.min(sent, this.pendingIncomingGarbage);
+                this.pendingIncomingGarbage -= canceled;
+                this.setGarbageVisualIncoming(this.pendingIncomingGarbage);
+                this.visualOutgoingGarbage = sent - canceled;
+                this.pendingSentGarbage = sent - canceled;
+                if (this.visualOutgoingGarbage > 0) {
+                    this.showGarbageSentNotification(this.visualOutgoingGarbage);
+                    // In a real multiplayer game, send this.visualOutgoingGarbage to opponent
+                }
+            } else {
+                this.visualOutgoingGarbage = sent;
+                this.pendingSentGarbage = sent;
+                if (sent > 0) {
+                    this.showGarbageSentNotification(sent);
+                    // In a real multiplayer game, send sent to opponent
+                }
+            }
+        }
+        calculateGarbageSent(lines, tspin, combo, backToBack) {
+            // According to formula:
+            // - 1 line = 0, 2 lines = 1, 3 lines = 2, 4 lines = 4
+            // - T-spin: mini=1, Single=2, Double=4, Triple=6
+            // - Combo: +1 per step up to reasonable cap
+            // - Back-to-back: +1 bonus for Tetris/T-spin chain
+            let garbage = 0;
+            // Handle T-spin values:
+            // "mini": 1, 1: single = 2, 2: double = 4, 3: triple = 6
+            if (tspin === 'mini') garbage += 1;
+            else if (tspin === 1) garbage += 2;
+            else if (tspin === 2) garbage += 4;
+            else if (tspin === 3) garbage += 6;
+            // Only add standard line clears if not a T-spin
+            if (!tspin) {
+                if (lines === 2) garbage += 1;
+                else if (lines === 3) garbage += 2;
+                else if (lines === 4) garbage += 4;
+            }
+            // Combo: + (combo - 1) for combo >=2
+            if (combo && combo > 1) {
+                garbage += combo - 1;
+            }
+            // Back-to-back bonus: +1 if Tetris OR T-spin and chain
+            if ((lines === 4 || tspin) && backToBack) {
+                garbage += 1;
+            }
+            return garbage;
+        }
+        // Called externally to queue incoming garbage
+        receiveGarbage(lines) {
+            // Put in pending queue, show bar (red)
+            if (!lines || lines < 1) return;
+            this.pendingIncomingGarbage += lines;
+            this.pendingIncomingQueue.push(lines);
+            this.setGarbageVisualIncoming(this.pendingIncomingGarbage);
+            this.showGarbageReceivedNotification(lines);
+        }
+        setGarbageVisualIncoming(amount) {
+            this.visualIncomingGarbage = amount;
+            this.incomingGarbageBar = amount;
+        }
+        updateGarbageSystem(dt) {
+            // dt in ms, called per game tick
+            // 1. Make incoming garbage appear if player did not clear lines in time.
+            if (this.pendingIncomingGarbage > 0 && this.canRiseGarbageLines()) {
+                this.risePendingGarbage();
+            }
+            // 2. Outgoing garbage effect timer
+            if (this.visualOutgoingGarbage > 0) {
+                this.visualOutgoingGarbage -= (dt/400); // animate down
+                if (this.visualOutgoingGarbage < 0) this.visualOutgoingGarbage = 0;
+            }
+            // 3. Incoming bar effect timer (simulate blinking)
+            if (this.visualIncomingGarbage > 0) {
+                this.garbageVisualBarTimer += dt;
+                if (this.garbageVisualBarTimer > 360) this.garbageVisualBarTimer = 0;
+            }
+            // 4. Garbage rising animation
+            if (this.garbageRisingEvent) {
+                this.garbageRiseTimer += dt/16;
+                if (this.garbageRiseTimer > 24) {
+                    this.applyRisingGarbageRows();
+                    this.garbageRisingEvent = false;
+                    this.garbageRiseTimer = 0;
+                    this.garbageRiseRows = [];
+                }
+            }
+            // 5. Notification timers
+            if (this.garbageNotify.timer > 0) {
+                this.garbageNotify.timer -= dt;
+                if (this.garbageNotify.timer < 0) {
+                    this.garbageNotify.timer = 0;
+                    this.garbageNotify.sent = this.garbageNotify.received = 0;
+                }
+            }
+        }
+        canRiseGarbageLines() {
+            // Only rise garbage when no piece is locking and player hasn't just cleared lines
+            // For now: rise immediately if possible
+            if (this.currentPiece && this.cannotInsertGarbage()) return false;
+            return true;
+        }
+        cannotInsertGarbage() {
+            // Don't insert garbage if piece is on bottom row or overlapped
+            if (!this.currentPiece) return false;
+            const gridY = this.currentPiece.y;
+            for (let row = 0; row < this.currentPiece.shape.length; row++) {
+                for (let col = 0; col < this.currentPiece.shape[row].length; col++) {
+                    if (this.currentPiece.shape[row][col]) {
+                        const y = gridY + row;
+                        if (y >= this.rows-1) return true;
+                    }
+                }
+            }
+            return false;
+        }
+        risePendingGarbage() {
+            // Pop oldest from queue, add that many garbage lines from bottom (remove as many from top)
+            // Animate the rise
+            if (this.pendingIncomingQueue.length === 0) return;
+            const lines = this.pendingIncomingQueue.shift();
+            if (lines < 1) return;
+            let garbageRows = [];
+            for (let i = 0; i < lines; i++) {
+                garbageRows.push(this.createGarbageLine());
+            }
+            // Animate
+            this.garbageRisingEvent = true;
+            this.garbageRiseRows = garbageRows;
+            this.garbageRiseTimer = 0;
+            // Actually add rows to the board after animation is finished, handled by applyRisingGarbageRows()
+            this.pendingIncomingGarbage -= lines;
+            this.setGarbageVisualIncoming(this.pendingIncomingGarbage);
+        }
+        applyRisingGarbageRows() {
+            if (!this.garbageRiseRows || this.garbageRiseRows.length === 0) return;
+            for (let i = 0; i < this.garbageRiseRows.length; i++) {
+                this.grid.shift(); // remove top row
+            }
+            for (let i = 0; i < this.garbageRiseRows.length; i++) {
+                this.grid.push(this.garbageRiseRows[i]);
+            }
+        }
+        // Create a garbage line with a single random hole
+        createGarbageLine() {
+            let row = [];
+            let hole = Math.floor(this.garbagePRNG() * this.cols);
+            for (let i = 0; i < this.cols; i++) {
+                row.push(i === hole ? 0 : 'garbage');
+            }
+            return row;
+        }
+        showGarbageSentNotification(lines) {
+            this.garbageNotify.sent += lines;
+            this.garbageNotify.timer = 1100;
+        }
+        showGarbageReceivedNotification(lines) {
+            this.garbageNotify.received += lines;
+            this.garbageNotify.timer = 1400;
+        }
+        // Add a method to reset garbage system (on game reset)
+        resetGarbageSystem() {
+            this.garbageQueue = 0;
+            this.visualIncomingGarbage = 0;
+            this.visualOutgoingGarbage = 0;
+            this.garbageRisingEvent = false;
+            this.garbageRiseTimer = 0;
+            this.garbageRiseRows = [];
+            this.garbageVisualBarTimer = 0;
+            this.garbageCancelTimer = 0;
+            this.incomingGarbageBar = 0;
+            this.pendingSentGarbage = 0;
+            this.pendingIncomingGarbage = 0;
+            this.pendingIncomingQueue = [];
+            this.garbageNotify = { sent: 0, received: 0, timer: 0 };
+        }
+
+        // === Example hooks to integrate with rest of Tetris engine === //
+        // Call this after a piece locks, passing detailed clear info:
+        //   this.handlePostClearActions(clearInfo)
+        // To externally send garbage to this game:
+        //   this.receiveGarbage(lines)
+        // In the main game update loop, call:
+        //   this.updateGarbageSystem(elapsedMs)
+    } // class end
+
+    // Node.js compatibility: allow require('./game.js').TetrisGame
+    TetrisGame.TetrisGame = TetrisGame;
     return TetrisGame;
 }));
