@@ -1,5 +1,5 @@
-// theme.js - Custom Color Theme System for Auto-Playing Tetris
-(function(root, factory) {
+// theme.js
+(function (root, factory) {
     if (typeof define === 'function' && define.amd) {
         define([], factory);
     } else if (typeof module === 'object' && module.exports) {
@@ -7,422 +7,385 @@
     } else {
         root.TetrisTheme = factory();
     }
-}(typeof self !== 'undefined' ? self : (typeof global !== 'undefined' ? global : this), function() {
-    // --- Theme Presets ---
-    const PRESET_THEMES = {
-        'Classic': {
-            name: 'Classic',
-            boardBg: '#121212',
+}(typeof self !== 'undefined' ? self : (typeof global !== 'undefined' ? global : this), function () {
+    const PIECES = ['I','O','T','S','Z','J','L'];
+    // Preset themes
+    const presetThemes = {
+        "Classic": {
+            name: "Classic",
+            pieces: {
+                I: '#00ffff', O: '#ffff00', T: '#800080', S: '#00ff00', Z: '#ff0000', J: '#0000ff', L: '#ff9900'
+            },
+            boardBg: '#000',
             boardFg: '#fff',
-            I: '#00f0f0',
-            J: '#0000f0',
-            L: '#ff9900',
-            O: '#f8f000',
-            S: '#00f000',
-            T: '#a000f0',
-            Z: '#f00000',
-            ghost: 'rgba(255,255,255,0.19)',
         },
-        'Neon': {
-            name: 'Neon',
-            boardBg: '#191a2f',
-            boardFg: '#11e3fa',
-            I: '#30ffd7',
-            J: '#6c6df7',
-            L: '#ffae4f',
-            O: '#ffff56',
-            S: '#86f78d',
-            T: '#c169d0',
-            Z: '#fc5252',
-            ghost: 'rgba(255,255,255,0.25)',
+        "Neon": {
+            name: "Neon",
+            pieces: {
+                I: '#0ff', O: '#ff0', T: '#f0f', S: '#0f0', Z: '#f00', J: '#00f', L: '#ffa500'
+            },
+            boardBg: '#232323',
+            boardFg: '#f0f',
         },
-        'Pastel': {
-            name: 'Pastel',
-            boardBg: '#f7f5ff',
-            boardFg: '#9e9ea7',
-            I: '#91f0f0',
-            J: '#98b6ff',
-            L: '#ffdeab',
-            O: '#f7fb92',
-            S: '#baf5d4',
-            T: '#deacf5',
-            Z: '#ffcccc',
-            ghost: 'rgba(150,150,150,0.12)',
+        "Pastel": {
+            name: "Pastel",
+            pieces: {
+                I: '#8fe7f7', O: '#fff48f', T: '#d8b7ff', S: '#baefa9', Z: '#ffbdbd', J: '#b9d7fa', L: '#ffd9b3'
+            },
+            boardBg: '#faf3f3',
+            boardFg: '#c1aee7',
         },
-        'Retro': {
-            name: 'Retro',
-            boardBg: '#27221d',
-            boardFg: '#e7c978',
-            I: '#5bccff',
-            J: '#1d2b53',
-            L: '#ffbe0b',
-            O: '#ffe066',
-            S: '#a3ffd6',
-            T: '#b073ef',
-            Z: '#ff595e',
-            ghost: 'rgba(255,255,170,0.16)',
+        "Retro": {
+            name: "Retro",
+            pieces: {
+                I: '#5DE2B2', O: '#FFF27A', T: '#7A62FF', S: '#F66D44', Z: '#FF4A62', J: '#51B0FF', L: '#F4A259'
+            },
+            boardBg: '#242d49',
+            boardFg: '#e0ffb7',
         },
-        'Monochrome': {
-            name: 'Monochrome',
+        "Monochrome": {
+            name: "Monochrome",
+            pieces: {
+                I: '#bbb', O: '#999', T: '#666', S: '#aaa', Z: '#888', J: '#444', L: '#ccc'
+            },
             boardBg: '#222',
-            boardFg: '#aaa',
-            I: '#bcbcbc',
-            J: '#5a5a5a',
-            L: '#c8c8c8',
-            O: '#e0e0e0',
-            S: '#8e8e8e',
-            T: '#adadad',
-            Z: '#575757',
-            ghost: 'rgba(180,180,180,0.10)',
+            boardFg: '#eee',
+        }
+    };
+    function defaultTheme() {
+        return JSON.parse(JSON.stringify(presetThemes["Classic"]));
+    }
+    function themeStorageKey() { return 'tetris_theme'; }
+    function cloneTheme(theme) { return JSON.parse(JSON.stringify(theme)); }
+
+    // Cross-env localStorage support for browser & Node
+    let _ls = null;
+    (function(){
+        if (typeof localStorage !== 'undefined' && localStorage && typeof localStorage.setItem === 'function') {
+            _ls = localStorage;
+        } else if (typeof global !== 'undefined') {
+            // Node.js fake localStorage (simple, for tests)
+            if (!global.localStorage) {
+                var backing = {};
+                global.localStorage = {
+                    getItem: function(key){ return key in backing ? backing[key] : null; },
+                    setItem: function(key,v){ backing[key]=String(v); },
+                    removeItem: function(key){ delete backing[key]; },
+                    clear: function(){backing = {}; }
+                };
+            }
+            _ls = global.localStorage;
+        }
+    })();
+
+    function availableThemes() {
+        return Object.values(presetThemes);
+    }
+
+    function ThemeManager() {
+        this.presetThemes = presetThemes;
+        this._theme = this.loadTheme() || defaultTheme();
+    }
+    ThemeManager.prototype.availableThemes = availableThemes;
+    ThemeManager.prototype.currentTheme = function() {
+        return this._theme;
+    };
+    ThemeManager.prototype.setTheme = function(themeObj) {
+        this._theme = cloneTheme(themeObj);
+        this.saveTheme(this._theme);
+        this._dispatchChange();
+    };
+    ThemeManager.prototype.resetTheme = function() {
+        this._theme = defaultTheme();
+        this.saveTheme(this._theme);
+        this._dispatchChange();
+    };
+    ThemeManager.prototype.saveTheme = function(themeObj) {
+        try {
+            if (_ls) _ls.setItem(themeStorageKey(), JSON.stringify(themeObj));
+        } catch(e) {}
+    };
+    ThemeManager.prototype.loadTheme = function() {
+        try {
+            if (!_ls) return null;
+            const value = _ls.getItem(themeStorageKey());
+            if (!value) return null;
+            const obj = JSON.parse(value);
+            if (!obj || typeof obj !== 'object') return null;
+            if (!obj.pieces || !obj.boardBg) return null;
+            return obj;
+        } catch(e) { return null; }
+    };
+    ThemeManager.prototype.exportThemeJSON = function() {
+        return JSON.stringify(this._theme, null, 2);
+    };
+    ThemeManager.prototype.importThemeJSON = function(json) {
+        try {
+            const obj = JSON.parse(json);
+            if (!obj.pieces || !obj.boardBg) return false;
+            this.setTheme(obj);
+            return true;
+        } catch(e) { return false; }
+    };
+    ThemeManager.prototype._dispatchChange = function() {
+        if (typeof window !== 'undefined' && typeof Event === 'function') {
+            const evt = new Event('themechange');
+            window.dispatchEvent(evt);
         }
     };
 
-    const PIECE_KEYS = ['I','J','L','O','S','T','Z'];
-    const THEME_STORAGE_KEY = 'tetris-custom-theme';
-    const THEME_CODE_PREFIX = 'TETR_THEME_';
-
-    // --- State ---
-    let currentTheme = null;
-    let themePreview = null; // If set, is what's previewed (not live)
-    let themeUpdatedCallback = null; // Renderer/main can bind to this
-
-    // --- Utility --
-    function clone(obj) {
-        return JSON.parse(JSON.stringify(obj));
-    }
-    function colorsValid(theme) {
-        for (let k of PIECE_KEYS) {
-            if (!/^#[0-9a-fA-F]{6}$/.test(theme[k])) return false;
+    // UI CODE
+    function ThemeUI() {
+        const themeManager = typeof window !== 'undefined' ? window.TetrisTheme : null;
+        let container;
+        // Find/create main theme panel slot
+        function ensurePanel() {
+            if (container) return container;
+            container = document.getElementById('theme-panel');
+            if (!container) {
+                container = document.createElement('div');
+                container.id = 'theme-panel';
+                container.className = 'theme-panel';
+                document.body.appendChild(container);
+            }
+            return container;
         }
-        return !!theme.boardBg && !!theme.boardFg;
-    }
-    function themeToExportObj(theme) {
-        return Object.fromEntries(Object.entries(theme).filter(([k])=>k==='name'||k==='boardBg'||k==='boardFg'||PIECE_KEYS.includes(k)||k==='ghost'));
-    }
-    function createDefaultTheme() {
-        return clone(PRESET_THEMES['Classic']);
-    }
-
-    // --- Theme Core API ---
-    const Theme = {
-        presetThemes() { return clone(PRESET_THEMES); },
-        currentTheme() { return themePreview ? themePreview : (currentTheme ? currentTheme : createDefaultTheme()); },
-        isPreviewing() { return !!themePreview; },
-
-        // Apply or Preview
-        applyTheme(newTheme) {
-            currentTheme = clone(newTheme);
-            themePreview = null;
-            this.saveCustomThemeToStorage();
-            if (themeUpdatedCallback) themeUpdatedCallback();
-        },
-        previewTheme(tempTheme) {
-            themePreview = clone(tempTheme);
-            if (themeUpdatedCallback) themeUpdatedCallback();
-        },
-        clearPreview() {
-            themePreview = null;
-            if (themeUpdatedCallback) themeUpdatedCallback();
-        },
-        // Reset
-        resetToDefault() {
-            currentTheme = createDefaultTheme();
-            themePreview = null;
-            this.saveCustomThemeToStorage();
-            if (themeUpdatedCallback) themeUpdatedCallback();
-        },
-        // Storage
-        saveCustomThemeToStorage() {
-            try {
-                window.localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(themeToExportObj(currentTheme)));
-            } catch(e) {}
-        },
-        loadCustomThemeFromStorage() {
-            try {
-                const str = window.localStorage.getItem(THEME_STORAGE_KEY);
-                if (str) {
-                    const theme = JSON.parse(str);
-                    if (colorsValid(theme)) {
-                        currentTheme = theme;
-                    }
+        function previewTheme(themeObj) {
+            window.TetrisThemePreview = themeObj;
+            window.dispatchEvent(new Event('themechange'));
+        }
+        function clearPreview() {
+            window.TetrisThemePreview = null;
+            window.dispatchEvent(new Event('themechange'));
+        }
+        function pieceColorInput(piece, value) {
+            return `<div class="piece-color-row">
+                <label>${piece}:</label> <input type="color" value="${value}" data-piece="${piece}" class="piece-color-input" />
+            </div>`;
+        }
+        // Panel UI
+        function renderPanel() {
+            const panel = ensurePanel();
+            const theme = themeManager.currentTheme();
+            // Theme gallery
+            let galleryHTML = '<h3>Theme Gallery</h3><div class="theme-gallery">';
+            for (const th of themeManager.availableThemes()) {
+                galleryHTML += `<div class="theme-card" data-theme="${th.name}">
+                    <div class="theme-preview" style="background:${th.boardBg}; border:2px solid ${th.boardFg}">`;
+                for (const p of PIECES) {
+                    galleryHTML += `<span class="piece-dot" style="background:${th.pieces[p]}"></span>`;
                 }
-            } catch(e) {}
-        },
-        // Import/Export (JSON or short code)
-        exportThemeJSON() {
-            return JSON.stringify(themeToExportObj(this.currentTheme()), null, 2);
-        },
-        importThemeFromJSON(json) {
-            try {
-                const theme = typeof json === 'string' ? JSON.parse(json) : json;
-                if (!colorsValid(theme)) throw new Error('Invalid color theme');
-                this.applyTheme(theme);
-                return true;
-            } catch(e) { return false; }
-        },
-        exportThemeCode() {
-            // Shorter: encode as base64 after minify json
-            let obj = themeToExportObj(this.currentTheme());
-            let min = JSON.stringify(obj);
-            let code = THEME_CODE_PREFIX + btoa(unescape(encodeURIComponent(min)));
-            return code;
-        },
-        importThemeFromCode(code) {
-            if (code.startsWith(THEME_CODE_PREFIX)) {
-                try {
-                    let min = decodeURIComponent(escape(atob(code.slice(THEME_CODE_PREFIX.length))));
-                    let obj = JSON.parse(min);
-                    if (!colorsValid(obj)) throw new Error('Invalid');
-                    this.applyTheme(obj);
-                    return true;
-                } catch(e) { return false; }
+                galleryHTML += '</div>';
+                galleryHTML += `<div class="theme-name">${th.name}</div>`;
+                galleryHTML += `<button class="apply-theme-btn" data-theme="${th.name}">Apply</button>`;
+                galleryHTML += `<button class="preview-theme-btn" data-theme="${th.name}">Preview</button>`;
+                galleryHTML += '</div>';
             }
-            return false;
-        },
-        // API event binding
-        onThemeUpdated(cb) { themeUpdatedCallback = cb; },
-    };
+            galleryHTML += '</div>';
 
-    // --- UI and DOM (vanilla, no framework, invoked from main.js)
-    if (typeof window !== 'undefined') {
-        window.addEventListener('DOMContentLoaded', () => {
-            Theme.loadCustomThemeFromStorage();
-            initializeThemeUi();
-        });
-    }
-
-    // --- UI Implementation ---
-    function initializeThemeUi() {
-        // Add DOM elements for theme controls
-        let container = document.createElement('div');
-        container.className = 'theme-panel';
-        container.innerHTML = themePanelHtml();
-
-        // Insert after .game-wrapper
-        let gameWrapper = document.querySelector('.game-wrapper');
-        if (gameWrapper && !document.getElementById('theme-panel')) {
-            container.id = 'theme-panel';
-            gameWrapper.parentNode.insertBefore(container, gameWrapper.nextSibling);
-        }
-        populateThemeGallery();
-        bindThemeUiEvents();
-        // Inform renderer/main of redraw on theme update
-        Theme.onThemeUpdated(() => {
-            if (window.renderer && typeof window.renderer.drawAll === 'function') {
-                window.renderer.drawAll();
+            // Custom color picker
+            let customHTML = '<h3>Custom Theme</h3>';
+            customHTML += '<form id="custom-theme-form">';
+            for (const p of PIECES) {
+                customHTML += pieceColorInput(p, theme.pieces[p]);
             }
-            updateThemeUiVisuals();
-        });
-        updateThemeUiVisuals();
-    }
-    // --- Theme UI Panel HTML ---
-    function themePanelHtml() {
-        return `
-        <h2>Color Theme</h2>
-        <div class="theme-gallery" id="theme-gallery"></div>
-        <button id="custom-theme-btn">Customize...</button>
-        <div id="custom-theme-modal" class="theme-modal" style="display:none"></div>
-        <div class="theme-actions">
-            <button id="export-theme-btn">Export Theme (JSON)</button>
-            <button id="import-theme-btn">Import Theme</button>
-            <button id="export-code-btn">Share Theme Code</button>
-            <button id="import-code-btn">Load Theme Code</button>
-            <button id="reset-theme-btn">Reset to Default</button>
-        </div>
-        <div id="theme-msgbox" style="margin-top:8px;color:#ffd700;min-height:24px"></div>
-        `;
-    }
-    // --- Populate Theme Gallery ---
-    function populateThemeGallery() {
-        let gallery = document.getElementById('theme-gallery');
-        gallery.innerHTML = '';
-        let themes = Theme.presetThemes();
-        for (let preset in themes) {
-            let t = themes[preset];
-            let el = document.createElement('div');
-            el.className = 'theme-thumb';
-            el.innerHTML = `<div class="theme-preview-board" style="background:${t.boardBg};border:2px solid ${t.boardFg}">`+
-                PIECE_KEYS.map(k => `<span style="background:${t[k]}"></span>`).join('') +
-            `</div><div class="theme-name">${t.name}</div>`;
-            el.title = 'Preview this theme';
-            el.addEventListener('mouseover',()=>{Theme.previewTheme(t);});
-            el.addEventListener('mouseout',()=>{Theme.clearPreview();});
-            el.addEventListener('click',()=>{Theme.applyTheme(t); showThemeMsg('Theme applied: '+t.name,'#ffd700');});
-            gallery.appendChild(el);
+            customHTML += `<div class="piece-color-row">
+                <label>Board Bg:</label> <input type="color" value="${theme.boardBg}" id="board-bg-input" />
+            </div>`;
+            customHTML += `<div class="piece-color-row">
+                <label>Board Fg:</label> <input type="color" value="${theme.boardFg || '#fff'}" id="board-fg-input" />
+            </div>`;
+            customHTML += '<button type="button" id="apply-custom-btn">Apply Custom</button>';
+            customHTML += '<button type="button" id="preview-custom-btn">Preview Custom</button>';
+            customHTML += '</form>';
+
+            // Preview board
+            customHTML += '<h3>Live Preview</h3><canvas id="theme-preview-canvas" width="150" height="300" style="border:2px solid #fff;background:#222;border-radius:7px"></canvas>';
+            // Import/export
+            customHTML += '<h3>Import/Export</h3>';
+            customHTML += '<textarea id="theme-json-area" rows="5" style="width:90%;margin-bottom:4px"></textarea>';
+            customHTML += '<button id="export-theme-btn">Export</button>';
+            customHTML += '<button id="import-theme-btn">Import</button>';
+            customHTML += '<button id="reset-theme-btn">Reset to Default</button>';
+            // Share theme - output theme code
+            customHTML += '<div style="margin-top:10px"><button id="share-theme-btn">Share Theme Code</button><span id="theme-code-output" style="display:inline-block;margin-left:8px;color:#ffd700;"></span></div>';
+
+            panel.innerHTML = galleryHTML + customHTML;
+            bindPanelEvents();
+            renderPreviewCanvas();
         }
-        addLivePreviewBoard();
-    }
-    // --- Live Board Theme Preview ---
-    function addLivePreviewBoard() {
-        let gallery = document.getElementById('theme-gallery');
-        let el = document.createElement('div');
-        el.className = 'theme-live-preview';
-        el.innerHTML = `<div class="theme-preview-board" id="theme-live-preview-board"></div><div style="font-size:0.9em">Live Preview</div>`;
-        gallery.appendChild(el);
-        renderLivePreviewBoard();
-    }
-    function renderLivePreviewBoard() {
-        let board = document.getElementById('theme-live-preview-board');
-        if (!board) return;
-        let theme = Theme.currentTheme();
-        board.style.background = theme.boardBg;
-        board.style.border = '2px solid '+theme.boardFg;
-        board.innerHTML = PIECE_KEYS.map(k => `<span style="background:${theme[k]}"></span>`).join('');
-    }
-    // --- Theme Customizer Modal ---
-    function showCustomThemeModal() {
-        let theme = Theme.currentTheme();
-        let modal = document.getElementById('custom-theme-modal');
-        let closeModal = () => { modal.style.display = 'none'; };
-        let colors = PIECE_KEYS.map(k =>
-            `<div class="picker-row">
-                <label>${k}:</label>
-                <input type="color" value="${theme[k]}" id="color-picker-${k}">
-            </div>`).join('');
-        modal.innerHTML = `
-            <div class="theme-modal-content">
-                <span class="theme-modal-close" id="close-custom-theme">&times;</span>
-                <h3>Customize Theme Colors</h3>
-                <form id="custom-theme-form">
-                    ${colors}
-                    <div class="picker-row"><label>Background:</label><input type="color" value="${theme.boardBg}" id="color-picker-bg"></div>
-                    <div class="picker-row"><label>Border:</label><input type="color" value="${theme.boardFg}" id="color-picker-fg"></div>
-                    <div class="picker-row"><label>Ghost:</label><input type="color" value="${theme.ghost||'#cccccc'}" id="color-picker-ghost"></div>
-                    <div style="margin-top:16px"><button type="submit" id="save-custom-theme-btn">Save Theme</button> <button type="button" id="cancel-custom-theme-btn">Cancel</button></div>
-                </form>
-                <div id="custom-theme-preview"><h4>Preview</h4><div class="theme-preview-board" id="custom-theme-preview-board"></div></div>
-            </div>
-        `;
-        modal.style.display = 'block';
-        // Bind events
-        let form = document.getElementById('custom-theme-form');
-        let colorInputs = form.querySelectorAll('input[type=color]');
-        let previewBoard = document.getElementById('custom-theme-preview-board');
-        previewBoard.innerHTML = PIECE_KEYS.map(k=>`<span></span>`).join('');
-        function updatePreview() {
-            let temp = Object.assign({},themeToExportObj(theme));
-            PIECE_KEYS.forEach(k=>{temp[k]=form.querySelector('#color-picker-'+k).value;});
-            temp.boardBg = form.querySelector('#color-picker-bg').value;
-            temp.boardFg = form.querySelector('#color-picker-fg').value;
-            temp.ghost = form.querySelector('#color-picker-ghost').value;
-            previewBoard.style.background=temp.boardBg;
-            previewBoard.style.border='2px solid '+temp.boardFg;
-            Array.from(previewBoard.children).forEach((s,i) => {
-                s.style.background = temp[PIECE_KEYS[i]];
+        // Canvas live preview
+        function renderPreviewCanvas() {
+            const canvas = document.getElementById('theme-preview-canvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0,0,canvas.width,canvas.height);
+            const theme = themeManager.currentTheme();
+            ctx.fillStyle = theme.boardBg || '#000';
+            ctx.fillRect(0,0,canvas.width,canvas.height);
+            ctx.strokeStyle = theme.boardFg || '#fff';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(0,0,canvas.width,canvas.height);
+            const cols = 5, rows = 10, blockSize=30;
+            for (let row=0; row<rows; row++) {
+                for (let col=0; col<cols; col++) {
+                    const piece = PIECES[Math.floor(Math.random()*PIECES.length)];
+                    ctx.fillStyle = theme.pieces[piece];
+                    ctx.fillRect(col*blockSize, row*blockSize, blockSize-2, blockSize-2);
+                    ctx.strokeStyle = 'rgba(0,0,0,0.15)';
+                    ctx.strokeRect(col*blockSize, row*blockSize, blockSize-2, blockSize-2);
+                }
+            }
+        }
+        function bindPanelEvents() {
+            document.querySelectorAll('.apply-theme-btn').forEach(btn => {
+                btn.onclick = function() {
+                    const th = themeManager.presetThemes[this.dataset.theme];
+                    if (th) {
+                        themeManager.setTheme(th);
+                        clearPreview();
+                        renderPanel();
+                    }
+                };
             });
-            Theme.previewTheme(temp);
+            document.querySelectorAll('.preview-theme-btn').forEach(btn => {
+                btn.onclick = function() {
+                    const th = themeManager.presetThemes[this.dataset.theme];
+                    if (th) {
+                        previewTheme(th);
+                        renderPreviewCanvas();
+                    }
+                };
+            });
+            document.getElementById('apply-custom-btn').onclick = function() {
+                const form = document.getElementById('custom-theme-form');
+                const customTheme = cloneTheme(themeManager.currentTheme());
+                for (const inp of form.querySelectorAll('.piece-color-input')) {
+                    customTheme.pieces[inp.dataset.piece] = inp.value;
+                }
+                customTheme.boardBg = document.getElementById('board-bg-input').value;
+                customTheme.boardFg = document.getElementById('board-fg-input').value;
+                themeManager.setTheme(customTheme);
+                clearPreview();
+                renderPanel();
+            };
+            document.getElementById('preview-custom-btn').onclick = function() {
+                const form = document.getElementById('custom-theme-form');
+                const customTheme = cloneTheme(themeManager.currentTheme());
+                for (const inp of form.querySelectorAll('.piece-color-input')) {
+                    customTheme.pieces[inp.dataset.piece] = inp.value;
+                }
+                customTheme.boardBg = document.getElementById('board-bg-input').value;
+                customTheme.boardFg = document.getElementById('board-fg-input').value;
+                previewTheme(customTheme);
+                renderPreviewCanvas();
+            };
+            document.getElementById('reset-theme-btn').onclick = function() {
+                themeManager.resetTheme();
+                clearPreview();
+                renderPanel();
+            };
+            document.getElementById('export-theme-btn').onclick = function() {
+                document.getElementById('theme-json-area').value = themeManager.exportThemeJSON();
+            };
+            document.getElementById('import-theme-btn').onclick = function() {
+                const str = document.getElementById('theme-json-area').value;
+                if (themeManager.importThemeJSON(str)) {
+                    clearPreview();
+                    renderPanel();
+                    alert('Theme imported successfully.');
+                } else {
+                    alert('Invalid theme JSON.');
+                }
+            };
+            document.getElementById('share-theme-btn').onclick = function() {
+                const json = themeManager.exportThemeJSON();
+                document.getElementById('theme-code-output').textContent = btoa(unescape(encodeURIComponent(json)));
+            };
+            document.querySelectorAll('.piece-color-input').forEach(inp => {
+                inp.oninput = function() { document.getElementById('preview-custom-btn').click(); };
+            });
+            document.getElementById('board-bg-input').oninput = function() { document.getElementById('preview-custom-btn').click(); };
+            document.getElementById('board-fg-input').oninput = function() { document.getElementById('preview-custom-btn').click(); };
+            document.getElementById('theme-preview-canvas').onclick = clearPreview;
         }
-        colorInputs.forEach(inp => inp.addEventListener('input', updatePreview));
-        updatePreview();
-        form.onsubmit = function(e) {
-            e.preventDefault();
-            let temp = Object.assign({},themeToExportObj(theme));
-            PIECE_KEYS.forEach(k=>{temp[k]=form.querySelector('#color-picker-'+k).value;});
-            temp.boardBg = form.querySelector('#color-picker-bg').value;
-            temp.boardFg = form.querySelector('#color-picker-fg').value;
-            temp.ghost = form.querySelector('#color-picker-ghost').value;
-            if (!colorsValid(temp)) {
-                showThemeMsg('Please pick all colors!','#fa6');
-                return;
-            }
-            Theme.applyTheme(temp);
-            closeModal();
-            showThemeMsg('Custom theme applied','#ffd700');
-        };
-        form.querySelector('#cancel-custom-theme-btn').onclick = function() {
-            Theme.clearPreview();
-            closeModal();
-        };
-        document.getElementById('close-custom-theme').onclick = function() {
-            Theme.clearPreview();
-            closeModal();
-        };
-        // ESC closes
-        modal.onkeydown = function(e){ if(e.key==='Escape'){Theme.clearPreview();closeModal();} };
-    }
-    // --- Import/Export Modal ---
-    function showExportJsonModal() {
-        let themeStr = Theme.exportThemeJSON();
-        window.prompt('Copy this theme JSON:', themeStr);
-    }
-    function showImportJsonModal() {
-        let val = window.prompt('Paste theme JSON:');
-        if (val) {
-            if (Theme.importThemeFromJSON(val)) {
-                showThemeMsg('Theme imported!','#ffd700');
-            } else {
-                showThemeMsg('Invalid theme JSON','#fa6');
-            }
-        }
-    }
-    function showExportCodeModal() {
-        let code = Theme.exportThemeCode();
-        window.prompt('Copy this theme code for sharing:', code);
-    }
-    function showImportCodeModal() {
-        let code = window.prompt('Paste theme code:');
-        if (Theme.importThemeFromCode(code||'')) {
-            showThemeMsg('Theme code loaded!','#ffd700');
-        } else {
-            showThemeMsg('Invalid theme code','#fa6');
-        }
-    }
-    // --- Reset ---
-    function handleResetTheme() {
-        Theme.resetToDefault();
-        showThemeMsg('Theme reset to default','#ffd700');
-    }
-    // --- Show message ---
-    function showThemeMsg(msg,color) {
-        let b = document.getElementById('theme-msgbox');
-        b.textContent = msg;
-        b.style.color = color||'#ffd700';
-        setTimeout(()=>{b.textContent='';},2800);
-    }
-    // --- Bind All Theme Panel Events ---
-    function bindThemeUiEvents() {
-        let cbtn = document.getElementById('custom-theme-btn');
-        let exportBtn = document.getElementById('export-theme-btn');
-        let importBtn = document.getElementById('import-theme-btn');
-        let exportCodeBtn = document.getElementById('export-code-btn');
-        let importCodeBtn = document.getElementById('import-code-btn');
-        let resetBtn = document.getElementById('reset-theme-btn');
-        cbtn.onclick = showCustomThemeModal;
-        exportBtn.onclick = showExportJsonModal;
-        importBtn.onclick = showImportJsonModal;
-        exportCodeBtn.onclick = showExportCodeModal;
-        importCodeBtn.onclick = showImportCodeModal;
-        resetBtn.onclick = handleResetTheme;
-    }
-    function updateThemeUiVisuals() {
-        renderLivePreviewBoard();
+        renderPanel();
+        window.addEventListener('themechange', function() {
+            renderPreviewCanvas();
+        });
     }
 
-    // --- Styles for Theme Panel ---
-    if (typeof window !== 'undefined') {
-        const style = document.createElement('style');
-        style.innerHTML = `
-        .theme-panel { background: rgba(0,0,0,0.18); border-radius:8px; margin:32px auto 16px auto; padding:18px 10px; max-width:600px; text-align:center; box-shadow:0 4px 16px rgba(0,0,0,0.08); }
-        .theme-gallery { display:flex; flex-wrap:wrap; gap:16px; justify-content:center; margin-bottom:19px; }
-        .theme-thumb { background:#222; border-radius:8px; padding:8px 12px; margin:4px; box-shadow:0 3px 14px rgba(0,0,0,0.09); cursor:pointer; text-align:center; user-select:none; transition:transform .07s; }
-        .theme-thumb:hover { transform:scale(1.06); box-shadow:0 6px 18px rgba(0,0,0,0.16); }
-        .theme-preview-board { display:flex; gap:4px; background:#222; border:2px solid #fff; border-radius:4px; padding:5px 2px; margin:4px auto 6px auto; min-width:80px; min-height:24px; width:fit-content; }
-        .theme-preview-board span { display:inline-block; width:18px; height:18px; border-radius:4px; margin:0 1px; box-shadow:0 0 5px #2222; }
-        .theme-name { font-size:0.93em; color:#ffd700; text-shadow: 0 1px 2px #111; }
-        .theme-live-preview { margin-left:18px; }
-        .theme-modal { position:fixed; left:0; top:0; width:100vw; height:100vh; background:rgba(50,50,50,0.12); z-index:9999; display:flex; justify-content:center; align-items: center; }
-        .theme-modal-content { background:#181b52; color:#fff; border-radius:10px; padding:30px 20px 23px 20px; min-width:300px; text-align:center; box-shadow:0 8px 46px rgba(0,0,0,0.38); position:relative; }
-        .theme-modal-close { position:absolute; right:16px; top:12px; font-size:2em; font-weight:bold; color:#fff; cursor:pointer; }
-        .picker-row { margin:10px auto; display:flex; align-items:center; justify-content: center; gap:10px; }
-        .picker-row label { width:67px; font-weight:bold; font-size:1em; }
-        .theme-actions { margin:14px 0 0 0; display:flex; flex-wrap:wrap; gap:10px; justify-content: center; }
-        .theme-actions button { font-size:0.98em; padding:8px 16px; background:linear-gradient(92deg,#333,#666 85%,#1a7aee); color:#fff; border:none; border-radius:4px; cursor:pointer; margin:0 2px; }
-        #custom-theme-preview-board span { display:inline-block; width:17px; height:17px; border-radius:3px; margin:0 2px; }
-        #custom-theme-preview-board { background:#222; border:2px solid #fff; border-radius:4px; padding:5px 2px 4px 2px; min-width:74px; margin:4px auto; }
-        #custom-theme-preview h4 { margin: 14px 0 0 0; font-size:1em; color:#ffd700; }
-        `;
-        document.head.appendChild(style);
+    function initThemeUI() {
+        if (typeof window !== 'undefined' && document.readyState !== 'loading') ThemeUI();
+        else if (typeof window !== 'undefined') {
+            document.addEventListener('DOMContentLoaded', ThemeUI);
+        }
     }
-    // --- Expose API ---
-    return Theme;
+
+    // Attach globally (window)
+    if (typeof window !== 'undefined') {
+        window.TetrisTheme = new ThemeManager();
+        window.initThemeUI = initThemeUI;
+        window.TetrisThemeManager = window.TetrisTheme;
+        window.TetrisTheme_presetThemes = presetThemes;
+        window.TetrisTheme_availableThemes = availableThemes;
+        window.TetrisTheme_cloneTheme = cloneTheme;
+    }
+
+    // Node CJS compatibility: export all needed for test
+    if (typeof module === 'object' && module.exports) {
+        module.exports = new ThemeManager();
+        module.exports.presetThemes = presetThemes;
+        module.exports.availableThemes = availableThemes;
+        module.exports.cloneTheme = cloneTheme;
+        module.exports.ThemeManager = ThemeManager;
+    }
+
+    // For test code: expose methods at top level
+    return {
+        presetThemes: presetThemes,
+        availableThemes: availableThemes,
+        cloneTheme: cloneTheme,
+        ThemeManager: ThemeManager,
+        currentTheme: function() {
+            if (typeof window !== 'undefined' && window.TetrisTheme && typeof window.TetrisTheme.currentTheme === 'function') {
+                return window.TetrisTheme.currentTheme();
+            } else if (typeof module === 'object' && module.exports && typeof module.exports.currentTheme === 'function') {
+                return module.exports.currentTheme();
+            } else if (typeof this._theme !== 'undefined') {
+                return this._theme;
+            } else {
+                // fallback
+                return defaultTheme();
+            }
+        },
+        setTheme: function(themeObj) {
+            if (typeof window !== 'undefined' && window.TetrisTheme && typeof window.TetrisTheme.setTheme === 'function') {
+                window.TetrisTheme.setTheme(themeObj);
+            } else if (typeof module === 'object' && module.exports && typeof module.exports.setTheme === 'function') {
+                module.exports.setTheme(themeObj);
+            }
+        },
+        resetTheme: function() {
+            if (typeof window !== 'undefined' && window.TetrisTheme && typeof window.TetrisTheme.resetTheme === 'function') {
+                window.TetrisTheme.resetTheme();
+            } else if (typeof module === 'object' && module.exports && typeof module.exports.resetTheme === 'function') {
+                module.exports.resetTheme();
+            }
+        },
+        exportThemeJSON: function() {
+            if (typeof window !== 'undefined' && window.TetrisTheme && typeof window.TetrisTheme.exportThemeJSON === 'function') {
+                return window.TetrisTheme.exportThemeJSON();
+            } else if (typeof module === 'object' && module.exports && typeof module.exports.exportThemeJSON === 'function') {
+                return module.exports.exportThemeJSON();
+            }
+        },
+        importThemeJSON: function(json) {
+            if (typeof window !== 'undefined' && window.TetrisTheme && typeof window.TetrisTheme.importThemeJSON === 'function') {
+                return window.TetrisTheme.importThemeJSON(json);
+            } else if (typeof module === 'object' && module.exports && typeof module.exports.importThemeJSON === 'function') {
+                return module.exports.importThemeJSON(json);
+            }
+        }
+    };
 }));
