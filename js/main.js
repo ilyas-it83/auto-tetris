@@ -80,69 +80,110 @@ Leaderboard.prototype.getSorted = function() {
         return b.rating - a.rating;
     });
 };
-Leaderboard.prototype.render = function() {
-    if (typeof document === 'undefined') return;
-    let board = document.getElementById('leaderboard-panel');
-    if (!board) {
-        board = document.createElement('div');
-        board.id = 'leaderboard-panel';
-        board.className = 'leaderboard-panel';
-        document.body.appendChild(board);
-    }
-    let sorted = this.getSorted();
-    let html = '<h3>Leaderboard</h3><table style="width:100%;margin:auto"><tr><th>Rank</th><th>Name</th><th>ELO</th>';
-    html += '</tr>';
-    sorted.forEach(function(p, i) {
-        html += '<tr>'+
-            '<td>'+(i+1)+'</td>'+
-            '<td>'+p.name+'</td>'+
-            '<td>'+p.rating+(p.isProvisional?' <span style="color:#ffd700;font-size:0.9em" title="Provisional">(P)</span>':'')+'</td>'+
-            '</tr>';
+Leaderboard.prototype.getHTML = function() {
+    let arr = this.getSorted();
+    let html = '<h3>Leaderboard</h3>';
+    html += '<table style="width:100%"><tr><th>#</th><th>Name</th><th>ELO</th></tr>';
+    arr.forEach(function(p,i){
+        html += '<tr><td>'+(i+1)+'</td><td>'+p.name+'</td><td>'+p.rating+'</td></tr>';
     });
     html += '</table>';
-    board.innerHTML = html;
+    return html;
 };
 
-// --- End Player & Leaderboard code ---
+// ========== Invisible Mode UI Integration ========== //
+function createInvisibleModeUI() {
+    if (typeof document === 'undefined') return;
+    let panel = document.querySelector('.info-panel');
+    if (!panel || document.getElementById('invisible-mode-panel')) return;
+    let modeBox = document.createElement('div');
+    modeBox.className = 'invisible-mode-box';
+    modeBox.id = 'invisible-mode-panel';
+    modeBox.style.background = 'rgba(0,0,0,0.3)';
+    modeBox.style.padding = '10px';
+    modeBox.style.borderRadius = '8px';
+    modeBox.style.marginBottom = '10px';
+    let modes = [
+        { val: 'off',    name: 'Normal'},
+        { val: 'easy',   name: 'Easy (Fade)'},
+        { val: 'medium', name: 'Medium (Instant Invisible)'},
+        { val: 'hard',   name: 'Hard (No Ghost)'},
+        { val: 'memory', name: 'Memory' }
+    ];
+    let html = '<label style="color:#ffd700">Invisible Mode:</label> ';
+    html += '<select id="invisible-mode-select">';
+    for (let mode of modes) {
+        html += '<option value="'+mode.val+'">'+mode.name+'</option>';
+    }
+    html += '</select>';
+    html += '<div id="score-lines-memory" style="margin-top:10px;color:#ccc;font-size:0.95em">Score: <span id="score-val">0</span> | Lines: <span id="lines-val">0</span><br/>High Score: <span id="highscore-val">0</span></div>';
+    modeBox.innerHTML = html;
+    panel.prepend(modeBox);
 
-// Simulated online matchmaking for demo purposes
-function startMatchmaking(player) {
-    if (!queue) queue = new Matchmaking.MatchQueue();
-    queue.joinQueue(player, function(opponent) {
-        // Matched with opponent, simulate a game
-        let result = Math.random()<0.5 ? 1 : 0; // Random win/loss
-        player.updateRating(opponent.rating, result);
-        opponent.updateRating(player.rating, 1-result);
-        player.addMatch({opponent: opponent.name, result: result, newRating: player.rating});
-        opponent.addMatch({opponent: player.name, result: 1-result, newRating: opponent.rating});
-        leaderboard.setPlayers(allPlayers);
-        leaderboard.render();
-        player.displayProfile();
+    // On change: update game invisible mode
+    document.getElementById('invisible-mode-select').addEventListener('change', function(e){
+        if (game && game.setInvisibleMode) {
+            game.setInvisibleMode(this.value);
+            updateHighScoreDisplay();
+        }
     });
 }
-
-if (typeof window !== 'undefined') {
-    window.addEventListener('DOMContentLoaded', function() {
-        // Initialize demo players
-        allPlayers = [
-            new Player('1','Alice'),
-            new Player('2','Bob'),
-            new Player('3','Carol'),
-            new Player('4','Dave'),
-            new Player('5','Eve')
-        ];
-        player = allPlayers[0]; // Alice as current
-        leaderboard = new Leaderboard();
-        leaderboard.setPlayers(allPlayers);
-        leaderboard.render();
-        player.displayProfile();
-        // Demo: match button
-        let matchBtn = document.createElement('button');
-        matchBtn.innerText = 'Find Match';
-        matchBtn.style.margin = '15px';
-        matchBtn.onclick = function() {
-            startMatchmaking(player);
-        };
-        document.body.appendChild(matchBtn);
-    });
+function updateInvisibleStatsUI() {
+    if (typeof document === 'undefined') return;
+    let s = document.getElementById('score-val');
+    let l = document.getElementById('lines-val');
+    if (game && s && l) {
+        s.textContent = game.score;
+        l.textContent = game.lines;
+    }
 }
+function updateHighScoreDisplay() {
+    if (typeof document === 'undefined') return;
+    let h = document.getElementById('highscore-val');
+    if (game && h) {
+        h.textContent = game.getHighScore();
+    }
+}
+
+// Game initialization
+window.onload = function () {
+    game = new TetrisGame();
+    ai = new AIPlayer(game);
+    renderer = new Renderer(document.getElementById('game-canvas'), document.getElementById('next-canvas'), game);
+
+    createInvisibleModeUI();
+    updateHighScoreDisplay();
+
+    // --- Wire up controls ---
+    document.getElementById('start-btn').onclick = function () {
+        ai.enable();
+    };
+    document.getElementById('pause-btn').onclick = function () {
+        ai.disable();
+        game.paused = !game.paused;
+    };
+    document.getElementById('reset-btn').onclick = function () {
+        game = new TetrisGame();
+        ai = new AIPlayer(game);
+        renderer = new Renderer(document.getElementById('game-canvas'), document.getElementById('next-canvas'), game);
+        let select = document.getElementById('invisible-mode-select');
+        if (select) game.setInvisibleMode(select.value);
+        createInvisibleModeUI();
+        updateHighScoreDisplay();
+    };
+    // --- Main game loop ---
+    function gameTick() {
+        if (!game.paused && !game.gameOver) {
+            game.stepGameFrame();
+            renderer.drawGrid();
+            updateInvisibleStatsUI();
+            // ----- High score update -----
+            if (game.score > game.getHighScore()) {
+                game.setHighScore(game.score);
+                updateHighScoreDisplay();
+            }
+        }
+        requestAnimationFrame(gameTick);
+    }
+    gameTick();
+};
