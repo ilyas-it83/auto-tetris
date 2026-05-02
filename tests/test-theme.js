@@ -1,39 +1,82 @@
-// Simple tests for theme.js
-function assert(cond, msg) { if (!cond) throw new Error('FAIL: '+msg); }
-
-(function() {
-    // Confirm global exists
-    assert(typeof TetrisTheme !== 'undefined', 'TetrisTheme is defined');
-    // Preset themes
-    const presets = TetrisTheme.presetThemes();
-    assert(presets.Classic.I === '#00f0f0', 'Classic theme I piece correct');
-    // Custom theme apply
-    const custom = {
-        name: 'MyCustom',
-        boardBg: '#123456',
-        boardFg: '#ffffff',
-        I: '#111111',
-        J: '#222222',
-        L: '#333333',
-        O: '#444444',
-        S: '#555555',
-        T: '#666666',
-        Z: '#777777',
-        ghost: '#888888',
+// tests/test-theme.js
+(function(){
+    function assert(condition, msg) {
+        if (!condition) throw new Error('Theme test fail: ' + (msg||''));
+    }
+    // Support running via node or browser:
+    var isNode = typeof window === 'undefined' && typeof global !== 'undefined';
+    var themeModule;
+    // Try to import from module.exports, fallback to global/window
+    if (isNode) {
+        try {
+            themeModule = require('../js/theme.js');
+        } catch (e) {
+            themeModule = global.TetrisTheme;
+        }
+        // Polyfill browser APIs
+        global.localStorage = {
+            data: {},
+            setItem: function(k, v) { this.data[k] = v; },
+            getItem: function(k) { return this.data[k] || null; }
+        };
+        global.document = {
+            createElement: function(type){ return { style:{}, value:'', appendChild:function(){}, removeChild:function(){}, parentNode:{}}; },
+            body: { appendChild: function(){}, removeChild: function(){} },
+            getElementById: function(){ return null; }
+        };
+        global.FileReader = function() {};
+        global.FileReader.prototype.readAsText = function(blob) { this.onload && this.onload(); };
+        global.Blob = function(parts) { this.data = parts.join(''); };
+        global.URL = { createObjectURL: function(){ return ''; }, revokeObjectURL: function(){} };
+        global.confirm = function() { return true; };
+        global.getComputedStyle = function(){ return { color:'#000000' }; };
+    } else {
+        themeModule = window.TetrisTheme;
+    }
+    assert(themeModule, 'TetrisTheme module exists');
+    // Test preset themes exists
+    var themes = themeModule.getAllThemes();
+    var names = themes.map(function(t) { return t.name; });
+    ['Classic','Neon','Pastel','Retro','Monochrome'].forEach(function(preset){
+        assert(names.includes(preset), 'Preset theme '+preset+' present');
+    });
+    // Save custom
+    var custom = {
+        name: 'Testy',
+        pieceColors: { I:'#0000ff', O:'#00ff00', T:'#abcabc', S:'#abc111', Z:'#abc222', J:'#abc333', L:'#fcd5b2' },
+        boardBg: '#333333', boardFg: '#ffcc00'
     };
-    TetrisTheme.applyTheme(custom);
-    const t = TetrisTheme.currentTheme();
-    assert(t.I === '#111111', 'Set custom theme I piece');
-    // Export/import JSON
-    const json = TetrisTheme.exportThemeJSON();
-    assert(json.includes('MyCustom'), 'Export JSON includes name');
-    assert(TetrisTheme.importThemeFromJSON(json) === true, 'Import theme from JSON works');
-    // Export/import code
-    const code = TetrisTheme.exportThemeCode();
-    assert(typeof code === 'string' && code.startsWith('TETR_THEME_'), 'Export theme code begins with prefix');
-    assert(TetrisTheme.importThemeFromCode(code) === true, 'Import theme by code works');
-    // Reset default
-    TetrisTheme.resetToDefault();
-    assert(TetrisTheme.currentTheme().name === 'Classic', 'Reset to default theme works');
-    console.log('test-theme.js: All theme tests passed.');
+    themeModule.saveCustomTheme(custom);
+    var loaded = themeModule.getAllThemes().find(function(t){ return t.name==='Testy'; });
+    assert(loaded && loaded.pieceColors.I==='#0000ff', 'Custom theme saved & loaded');
+    // Apply
+    themeModule.setTheme(loaded);
+    assert(themeModule.currentTheme().name==='Testy', 'Theme applied');
+    // Export/import round-trip
+    var str = JSON.stringify(loaded);
+    var imported;
+    if (isNode) {
+        // node: simulate Blob
+        themeModule.importThemeJSON(new global.Blob([str]), function(theme) {
+            imported = theme;
+            assert(theme && theme.pieceColors.I==='#0000ff', 'Import from JSON works');
+        });
+    } else {
+        // browser
+        themeModule.importThemeJSON(new Blob([str]), function(theme) {
+            imported = theme;
+            assert(theme && theme.pieceColors.I==='#0000ff', 'Import from JSON works');
+        });
+    }
+    // Remove custom
+    themeModule.saveCustomTheme({ name:'RemoveMe', pieceColors:custom.pieceColors, boardBg:'#000', boardFg:'#fff'});
+    themeModule.removeCustomTheme('RemoveMe');
+    var notfound = themeModule.getAllThemes().find(function(t){ return t.name==='RemoveMe'; });
+    assert(!notfound, 'Custom theme deleted');
+    // Reset
+    themeModule.resetTheme();
+    assert(themeModule.currentTheme().name==='Classic', 'Default theme restored');
+    if (!isNode) {
+      console.log('All theme system tests passed.');
+    }
 })();
