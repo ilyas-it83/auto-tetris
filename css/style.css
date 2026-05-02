@@ -137,7 +137,67 @@ button:disabled {
 @keyframes combo-pop {
     0%   { transform: scale(1); }
     50%  { transform: scale(1.4) skewX(8deg); color: #ffd700; }
-    80%  { transform: scale(0.98); color: #00ffa0; }
-    100% { transform: scale(1); color: #ffd700; }
+    100% { transform: scale(1); }
 }
-/* Theme Color UI (theme.js): override/additional styles are injected dynamically by js/theme.js */
+.tournament-bracket-panel {
+    background: rgba(0,0,0,0.15);
+    padding: 20px;
+    border-radius: 10px;
+    margin: 24px auto 0 auto;
+    max-width: 600px;
+    color: #fff;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.1);
+}
+.bracket-round {
+    font-size: 1.2em;
+    margin-top: 16px;
+    margin-bottom: 4px;
+    color: #ffd700;
+}
+.bracket-list {
+    list-style: none;
+    padding-left: 0;
+    margin-bottom: 12px;
+}
+.bracket-match {
+    padding: 8px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    font-size: 1em;
+}
+.bracket-winner {
+    color: #00ffb0;
+}
+.bracket-status {
+    color: #aaa;
+    font-size: 0.94em;
+}
+.bracket-champion {
+    background: #ffd70022;
+    padding: 10px 20px;
+    border-radius: 6px;
+    box-shadow: 0 2px 4px rgba(255,215,0,0.07);
+    font-size: 1.3em;
+    margin-top: 14px;
+}
+.champion-celebration {
+    font-size: 1.8em;
+    padding-left: 8px;
+}
+.tournament-admin-panel {
+    background: rgba(0,0,0,0.21);
+    margin-top: 10px;
+    padding: 16px;
+    border-radius: 8px;
+    text-align: left;
+    color: #ffd700;
+    max-width: 360px;
+}
+.tournament-admin-panel button {
+    margin: 6px;
+    background: linear-gradient(135deg, #ffd700 0%, #00ffa0 100%);
+    color: #333;
+    font-weight: bold;
+}
