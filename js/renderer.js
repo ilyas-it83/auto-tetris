@@ -28,7 +28,14 @@ class Renderer {
                     if (this.game.grid[row][col] === 'garbage') {
                         this.drawBlock(this.gameCtx, col, row, '#990000');
                     } else {
-                        this.drawBlock(this.gameCtx, col, row, this.game.grid[row][col]);
+                        // Get color from theme if possible
+                        let color = this.game.grid[row][col];
+                        if (typeof window !== 'undefined' && window.TetrisTheme) {
+                            let t = window.TetrisTheme.currentTheme();
+                            let key = findPieceColorKey(color, t);
+                            if (t && t.pieceColors && key in t.pieceColors) color = t.pieceColors[key];
+                        }
+                        this.drawBlock(this.gameCtx, col, row, color);
                     }
                 }
             }
@@ -63,60 +70,58 @@ class Renderer {
         let piece = this.game.currentPiece;
         let cols = piece.shape[0].length;
         let rows = piece.shape.length;
-        let color = theme && theme[piece.type] ? theme[piece.type] : piece.color;
-        for (let row = 0; row < rows; row++) {
-            for (let col = 0; col < cols; col++) {
-                if (piece.shape[row][col]) {
-                    this.drawBlock(this.gameCtx, piece.x+col, piece.y+row, color);
-                }
-            }
-        }
-        // Ghost piece
-        if (!this.game.gameOver && typeof this.game.ghostPiece === 'function'){
-            let ghost = this.game.ghostPiece();
-            if (ghost) {
-                let ghostColor = theme && theme.ghost ? theme.ghost : 'rgba(255,255,255,0.18)';
-                for (let row = 0; row < ghost.shape.length; row++) {
-                    for (let col = 0; col < ghost.shape[row].length; col++) {
-                        if (ghost.shape[row][col]) {
-                            this.drawBlock(this.gameCtx, ghost.x+col, ghost.y+row, ghostColor);
-                        }
-                    }
+        let color = theme
+            && theme.pieceColors
+            && theme.pieceColors[piece.type]
+            ? theme.pieceColors[piece.type] : piece.color || '#fff';
+        for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+                if (piece.shape[r][c]) {
+                    this.drawBlock(this.gameCtx, piece.x + c, piece.y + r, color);
                 }
             }
         }
     }
-    drawNext() {
-        this.nextCtx.clearRect(0,0,this.nextCanvas.width,this.nextCanvas.height);
+    drawNextPiece() {
+        this.nextCtx.clearRect(0, 0, this.nextCanvas.width, this.nextCanvas.height);
         if (!this.game.nextPiece) return;
         const theme = (typeof window !== 'undefined' && window.TetrisTheme) ? window.TetrisTheme.currentTheme() : null;
         let piece = this.game.nextPiece;
         let cols = piece.shape[0].length;
         let rows = piece.shape.length;
-        let blockSize = Math.floor(this.nextCanvas.height / 5);
-        let offsetX = Math.floor((this.nextCanvas.width - cols * blockSize)/2);
-        let offsetY = Math.floor((this.nextCanvas.height - rows * blockSize)/2);
-        let color = theme && theme[piece.type] ? theme[piece.type] : piece.color;
-        for (let row = 0; row < rows; row++) {
-            for (let col = 0; col < cols; col++) {
-                if (piece.shape[row][col]) {
-                    this.drawBlock(this.nextCtx, col, row, color, blockSize);
+        let color = theme
+            && theme.pieceColors
+            && theme.pieceColors[piece.type]
+            ? theme.pieceColors[piece.type] : piece.color || '#fff';
+        let size = Math.floor(this.nextCanvas.width / 5);
+        let offsetX = Math.floor((this.nextCanvas.width - cols * size) / 2);
+        let offsetY = Math.floor((this.nextCanvas.height - rows * size) / 2);
+        for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+                if (piece.shape[r][c]) {
+                    this.drawBlock(
+                        this.nextCtx,
+                        offsetX / size + c,
+                        offsetY / size + r,
+                        color,
+                        size
+                    );
                 }
             }
         }
     }
-    drawAll() {
-        this.drawGrid();
-        this.drawPiece();
-        this.drawNext();
-    }
     drawGarbageBars() {
-        // (existing logic) - left as is
+        // ... (existing implementation) ...
     }
     drawComboEffect() {
-        // (existing logic) - left as is
+        // ... (existing implementation, if any) ...
     }
 }
-if (typeof window !== 'undefined') {
-    window.Renderer = Renderer;
+function findPieceColorKey(color, theme) {
+    // Maps a color string to piece key, if possible (assumes shape spawn color = theme default)
+    if (!theme || !theme.pieceColors) return null;
+    for (let key in theme.pieceColors) {
+        if (theme.pieceColors[key] === color) return key;
+    }
+    return null;
 }

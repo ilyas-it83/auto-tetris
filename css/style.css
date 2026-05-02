@@ -139,65 +139,121 @@ button:disabled {
     50%  { transform: scale(1.4) skewX(8deg); color: #ffd700; }
     100% { transform: scale(1); }
 }
-.tournament-bracket-panel {
-    background: rgba(0,0,0,0.15);
-    padding: 20px;
+.theme-panel {
+    background: rgba(10,12,31,0.96);
+    color: #eef;
     border-radius: 10px;
-    margin: 24px auto 0 auto;
-    max-width: 600px;
-    color: #fff;
-    box-shadow: 0 4px 16px rgba(0,0,0,0.1);
+    position: fixed;
+    right: 16px;
+    top: 20px;
+    box-shadow: 0 6px 30px #0018  ;
+    padding: 18px 30px 20px 30px;
+    min-width: 330px;
+    z-index: 99;
+    max-width: 96vw;
+    font-size: 1.02em;
 }
-.bracket-round {
+.theme-panel h2 {
+    margin-bottom: 16px;
     font-size: 1.2em;
-    margin-top: 16px;
-    margin-bottom: 4px;
-    color: #ffd700;
+    letter-spacing: 0.05em;
 }
-.bracket-list {
-    list-style: none;
-    padding-left: 0;
-    margin-bottom: 12px;
-}
-.bracket-match {
-    padding: 8px;
-    border-bottom: 1px solid rgba(255,255,255,0.08);
+.theme-gallery {
     display: flex;
-    gap: 14px;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 7px;
+    justify-content: flex-start;
+}
+.theme-card {
+    background: rgba(0,0,0,0.18);
+    border: 2px solid #555;
+    border-radius: 7px;
+    padding: 7px 6px 10px 6px;
+    min-width: 74px;
+    text-align: center;
+    box-shadow: 0 2px 4px rgba(60,60,60,0.12);
+    position: relative;
+}
+.theme-card.selected {
+    border: 3px solid #ffd700;
+    box-shadow: 0 0 14px #fffd37c0, 0 2px 10px #0003;
+    background: #31304e;
+}
+.theme-card-name {
+    font-size: 0.97em;
+    margin-bottom: 3px;
+    color: #ffcb3b;
+    letter-spacing:0.03em;
+}
+.theme-preview-mini {
+    display: block;
+    margin: 0 auto 5px auto;
+    border-radius: 3px;
+    border: 1.5px solid #1113;
+    background: #16161e;
+}
+.theme-card button {
+    margin-top: 2px;
+    padding: 4px 10px;
+    font-size: 0.98em;
+    border-radius: 4px;
+    background: #232438;
+    color: #ffd700;
+    border: 1px solid #ffd90040;
+    box-shadow: 0 1px 3px #0002;
+}
+.theme-card button:hover {
+    background: #332b2c;
+}
+#theme-customize-btn, #theme-export-btn, #theme-import-btn, #theme-reset-btn {
+    margin-right: 5px;
+    margin-top: 2px;
+}
+#theme-preview-container {
+    margin-top: 18px;
+    margin-bottom:8px;
+    text-align: center;
+}
+#theme-preview-canvas {
+    display: inline-block;
+    border: 2px solid #fffd37;
+    background: #222;
+    margin-bottom: 5px;
+    margin-top: 2px;
+}
+.theme-modal, .theme-modal-show {
+    display: none;
+    position: fixed;
+    z-index: 110;
+    left: 0; top: 0;
+    width: 100vw;
+    height: 100vh;
+    background: rgba(21,22,44,0.77);
+    justify-content: center;
     align-items: center;
+    padding-top: 80px;
+}
+.theme-modal-show {
+    display: flex;
+}
+.custom-modal-dialog {
+    min-width: 330px;
+    background: #292a37;
+    color: #eee;
+    border-radius: 10px;
+    padding: 30px 26px 24px 26px;
+    box-shadow: 0 4px 22px #0005;
+    text-align: center;
     font-size: 1em;
 }
-.bracket-winner {
-    color: #00ffb0;
-}
-.bracket-status {
-    color: #aaa;
-    font-size: 0.94em;
-}
-.bracket-champion {
-    background: #ffd70022;
-    padding: 10px 20px;
-    border-radius: 6px;
-    box-shadow: 0 2px 4px rgba(255,215,0,0.07);
-    font-size: 1.3em;
-    margin-top: 14px;
-}
-.champion-celebration {
-    font-size: 1.8em;
-    padding-left: 8px;
-}
-.tournament-admin-panel {
-    background: rgba(0,0,0,0.21);
-    margin-top: 10px;
-    padding: 16px;
-    border-radius: 8px;
-    text-align: left;
-    color: #ffd700;
-    max-width: 360px;
-}
-.tournament-admin-panel button {
-    margin: 6px;
-    background: linear-gradient(135deg, #ffd700 0%, #00ffa0 100%);
-    color: #333;
-    font-weight: bold;
+.custom-modal-dialog h3 { margin-bottom: 14px; font-size: 1.15em; }
+#theme-import-area textarea {
+    width: 95%;
+    background: #16161e;
+    color: #cddfff;
+    border: 1.5px solid #ffd700a3;
+    border-radius: 5px;
+    font-size: 0.98em;
+    margin-bottom: 6px;
 }
