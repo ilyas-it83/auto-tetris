@@ -1,118 +1,116 @@
 // matchmaking.js
-(function(root, factory) {
+(function (root, factory) {
+    // Detect common environments and attach accordingly
     if (typeof define === 'function' && define.amd) {
         define([], factory);
-    } else if (typeof module === 'object' && module.exports) {
+    } else if (typeof exports === 'object' && typeof module !== 'undefined') {
         module.exports = factory();
     } else {
         root.Matchmaking = factory();
     }
-}(typeof self !== 'undefined' ? self : (typeof global !== 'undefined' ? global : this), function() {
+}(typeof self !== 'undefined' ? self
+   : (typeof window !== 'undefined' ? window
+   : (typeof global !== 'undefined' ? global
+   : this)), function () {
+
     // --- ELO Calculation ---
+    // K-factor 32 if <10 games, else 16
+    // Provisional: first 10 games
     function calculateElo(playerElo, opponentElo, result, gamesPlayed) {
-        var K = (gamesPlayed < 10) ? 32 : 16; // Provisional period: K=32 first 10, then K=16
+        var K = gamesPlayed < 10 ? 32 : 16;
         var expected = 1 / (1 + Math.pow(10, (opponentElo - playerElo) / 400));
-        var newRating = Math.round(playerElo + K * (result - expected));
-        return newRating;
+        var newElo = Math.round(playerElo + K * (result - expected));
+        return newElo;
     }
 
     // --- Matchmaking Queue ---
-    function MatchmakingQueue() {
-        this.queue = [];
-        this.matchId = 1;
-        this.waitStartTimes = {};
+    // Each player queued: {id, rating, timeQueued, ...}
+    var matchmakingQueue = [];
+    function joinQueue(player) {
+        // Support objects with or without queueEntry property
+        matchmakingQueue.push({
+            id: player.id,
+            player: player,
+            rating: player.rating,
+            timeQueued: (player.queueEntry && player.queueEntry.timeQueued) ? player.queueEntry.timeQueued : Date.now(),
+            matched: false
+        });
     }
-    MatchmakingQueue.prototype.join = function(player) {
-        var now = Date.now();
-        var alreadyIn = false;
-        for (var i = 0; i < this.queue.length; i++) {
-            if (this.queue[i].id === player.id) {
-                alreadyIn = true;
+    function leaveQueue(playerId) {
+        for (var i = 0; i < matchmakingQueue.length; i++) {
+            if (matchmakingQueue[i].id === playerId) {
+                matchmakingQueue.splice(i, 1);
                 break;
             }
         }
-        if (!alreadyIn) {
-            this.queue.push(player);
-            this.waitStartTimes[player.id] = now;
-        }
-    };
-    MatchmakingQueue.prototype.leave = function(player) {
-        for (var i = 0; i < this.queue.length; i++) {
-            if (this.queue[i].id === player.id) {
-                this.queue.splice(i, 1);
+    }
+    // Returns: [player, opponent] if match found, else null
+    function findMatch(player) {
+        var range = 200;
+        var wait = 0;
+        var playerEntry = null;
+        // Locate this player's entry for accurate timeQueued (for pure objects, not game Player)
+        for (var j = 0; j < matchmakingQueue.length; j++) {
+            if (matchmakingQueue[j].id === player.id) {
+                playerEntry = matchmakingQueue[j];
                 break;
             }
         }
-        delete this.waitStartTimes[player.id];
-    };
-    MatchmakingQueue.prototype.findOpponent = function(player, maxWaitMs) {
-        // Match with player in rating ±200, expand by 50 every 10 sec wait
-        var start = this.waitStartTimes[player.id] || Date.now();
-        var waitSec = Math.floor((Date.now() - start) / 1000);
-        var range = 200 + Math.floor(waitSec / 10) * 50;
-        range = Math.min(range, 1000);
-        var bestMatch = null, bestDiff = Infinity;
-        for (var i = 0; i < this.queue.length; i++) {
-            var p = this.queue[i];
-            if (p.id === player.id) continue;
-            var diff = Math.abs(player.rating - p.rating);
-            if (diff <= range && diff < bestDiff) {
-                bestMatch = p;
-                bestDiff = diff;
-            }
-        }
-        if (bestMatch) {
-            this.leave(player);
-            this.leave(bestMatch);
-            return bestMatch;
-        } else if (waitSec > (maxWaitMs/1000)) {
-            // Pop first other player after max wait
-            for (var i = 0; i < this.queue.length; i++) {
-                var p = this.queue[i];
-                if (p.id !== player.id) {
-                    this.leave(player);
-                    this.leave(p);
-                    return p;
+        // Use player.queueEntry or fallback to entry
+        var timeQueued = (player.queueEntry && player.queueEntry.timeQueued) ? player.queueEntry.timeQueued : (playerEntry ? playerEntry.timeQueued : Date.now());
+        wait = Math.floor((Date.now() - timeQueued) / 1000);
+        range += Math.floor(wait / 10) * 100; // +100 every 10 sec
+        if (wait > 60) range = 100000;
+        for (var i = 0; i < matchmakingQueue.length; i++) {
+            var entry = matchmakingQueue[i];
+            if (entry.id !== player.id && !entry.matched) {
+                var theirRange = range;
+                var theirWait = 0;
+                if (entry.timeQueued) {
+                    theirWait = Math.floor((Date.now() - entry.timeQueued) / 1000);
+                    theirRange += Math.floor(theirWait / 10) * 100;
+                    if (theirWait > 60) theirRange = 100000;
+                }
+                if (Math.abs(entry.rating - player.rating) <= Math.max(range, theirRange)) {
+                    entry.matched = true;
+                    if (player.queueEntry) player.queueEntry.matched = true;
+                    if (playerEntry) playerEntry.matched = true;
+                    leaveQueue(entry.id); // Remove from queue
+                    leaveQueue(player.id);
+                    return [player, entry.player];
                 }
             }
         }
         return null;
-    };
+    }
 
     // --- Leaderboard ---
-    function Leaderboard() {
-        this.players = [];
-    }
-    Leaderboard.prototype.setPlayers = function(players) {
-        this.players = players;
-    };
-    Leaderboard.prototype.getSorted = function() {
-        return this.players.slice().sort(function(a, b) {
-            return b.rating - a.rating;
-        });
-    };
-    Leaderboard.prototype.render = function(domId) {
+    function renderLeaderboard(players, elementId) {
         if (typeof document === 'undefined') return;
-        var panel = document.getElementById(domId);
-        if (!panel) {
-            panel = document.createElement('div');
-            panel.id = domId;
-            document.body.appendChild(panel);
+        var el = document.getElementById(elementId);
+        if (!el) return;
+        var sorted = players.slice().sort(function(a,b){return b.rating - a.rating;});
+        var html = '<h3>Leaderboard</h3>';
+        html += '<table class="leaderboard-table" style="width:100%;margin:auto"><tr><th>Rank</th><th>Name</th><th>ELO</th><th>Games</th></tr>';
+        for (var i=0;i<sorted.length;i++) {
+            html += '<tr>'+
+                '<td>'+(i+1)+'</td>' +
+                '<td>'+sorted[i].name+'</td>' +
+                '<td>'+(sorted[i].rating)+(sorted[i].isProvisional?'<span style="color:#ffd700;font-size:0.9em" title="Provisional"> (P)</span>':'')+'</td>' +
+                '<td>'+sorted[i].gamesPlayed+'</td>'+
+                '</tr>';
         }
-        var sorted = this.getSorted();
-        var html = '<h3>Leaderboard</h3><ol class="leaderboard-list">';
-        for (var i = 0; i < sorted.length && i < 20; i++) {
-            html += '<li> <span class="rank">'+(i+1)+'.</span> <b>'+sorted[i].name+'</b> <span class="elo">'+sorted[i].rating+'</span>'+
-                    (sorted[i].isProvisional ? ' <span title="Provisional" style="color:#ffd700">(P)</span>' : '') + '</li>';
-        }
-        html += '</ol>';
-        panel.innerHTML = html;
-    };
+        html += '</table>';
+        el.innerHTML = html;
+    }
 
-    // --- Exposed API ---
+    // --- API ---
     return {
         calculateElo: calculateElo,
-        MatchmakingQueue: MatchmakingQueue,
-        Leaderboard: Leaderboard
+        joinQueue: joinQueue,
+        leaveQueue: leaveQueue,
+        findMatch: findMatch,
+        matchmakingQueue: matchmakingQueue,
+        renderLeaderboard: renderLeaderboard
     };
 }));
