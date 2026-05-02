@@ -18,12 +18,15 @@
         };
     }
     // Do NOT export mulberry32 if running in browser (test runner may use Node.js)
+    // Ensure compatibility: Always export as named property if module.exports, but not as a property only (which prevents loading as a class)
+    // Instead, attach mulberry32 to the root as a property for browser
     if (typeof module !== 'undefined' && module.exports) {
-        module.exports.mulberry32 = mulberry32;
+        // Both default export (for class) and named (for mulberry32)
+        // We'll set module.exports at the end to the class, and attach mulberry32 below
     } else if (typeof window !== 'undefined') {
         window.mulberry32 = mulberry32;
     }
-
+    
     class TetrisGame {
         constructor() {
             this.cols = 10;
@@ -37,7 +40,6 @@
             this.level = 1;
             this.gameOver = false;
             this.paused = false;
-
             // --- Combo System ---
             this.comboCounter = 0;          // Current combo count
             this.maxCombo = 0;              // Max combo achieved during this game
@@ -51,7 +53,6 @@
             this.comboActive = false;
             this.comboDisplayText = '';
             this.comboDisplayTimer = 0;
-
             // --- Garbage system, etc. ---
             this.pendingIncomingQueue = [];
             this.pendingIncomingGarbage = 0;
@@ -71,141 +72,101 @@
             this.lastClearWasTetrisOrTspin = false;
             this.comboMultiplier = 0;
             this.garbageHoleSeed = 42;
-            this.garbagePRNG = mulberry32(this.garbageHoleSeed);
-            this.incomingGarbageBar = 0;
-            this.visualGarbageBarValue = 0;
-            this.visualGarbageRiseAnimation = false;
-            this.visualGarbageRiseRows = [];
+            // --- Ultra Mode additions ---
+            this.ultraMode = false;
+            this.ultraTimeLimit = 120; // seconds
+            this.ultraTimeLeft = this.ultraTimeLimit;
+            this.ultraActive = false;
+            this.ultraTimerRunning = false;
+            this.ultraTetrises = 0;
+            this.ultraTspins = 0;
+            this.ultraStartScore = 0;
+            // For constant speed in Ultra
+            this.ultraLockDelay = 0.5; // seconds, to simulate constant drop speed
         }
-
         createGrid() {
-            let grid = [];
+            const grid = [];
             for (let r = 0; r < this.rows; r++) {
-                const row = new Array(this.cols).fill(0);
-                grid.push(row);
+                grid[r] = new Array(this.cols).fill(0);
             }
             return grid;
         }
-
-        // Accepts the number of lines cleared
-        onLinesCleared(lineCount) {
-            // --- Combo Logic ---
-            if (lineCount > 0) {
-                if (!this.lastMoveClearedLines) {
-                    this.comboCounter = 1;
-                } else {
-                    this.comboCounter++;
-                }
-                this.comboActive = true;
-                if (this.comboCounter > this.maxCombo) {
-                    this.maxCombo = this.comboCounter;
-                }
-                this.lastMoveClearedLines = true;
-                // Combo points
-                let comboAward = 0;
-                if (this.comboCounter === 1) comboAward = this.comboScoreTable[1];
-                else if (this.comboCounter === 2) comboAward = this.comboScoreTable[2];
-                else if (this.comboCounter >= 3) comboAward = this.comboScoreTable[3];
-                this.score += comboAward;
-
-                this.comboDisplayText = this.comboCounter === 1 ? '+50 combo!' : (
-                    this.comboCounter === 2 ? '+100 combo!'
-                    : `+${150} combo! Combo x${this.comboCounter}`
-                );
-                this.comboDisplayTimer = 40; // frames
-
-                // Play SFX for combo milestones
-                if (typeof document !== 'undefined') {
-                    if (this.comboMilestones.includes(this.comboCounter)) {
-                        let audio = document.getElementById('combo-sound');
-                        if (audio) {
-                            audio.currentTime = 0;
-                            audio.play();
-                        }
-                        // Visually pop
-                        let ce = document.getElementById('combo-effect');
-                        if (ce) {
-                            ce.textContent = `COMBO x${this.comboCounter}!`;
-                            ce.style.display = 'block';
-                            ce.classList.remove('combo-pop');
-                            // force reflow
-                            ce.offsetWidth;
-                            ce.classList.add('combo-pop');
-                            setTimeout(function() { ce.style.display = 'none'; }, 800);
-                        }
-                    }
-                }
-
-                // --- Multiplayer: combo garbage ---
-                if (this.isMultiplayer) {
-                    let extraGarbage = Math.floor(this.comboCounter / 2);  // 1 per 2 combo (rounded down)
-                    if (extraGarbage > 0) {
-                        this.sendComboGarbage(extraGarbage);
-                    }
-                }
-            } else {
-                // Combo breaks (if the previous move was part of a combo)
-                if (this.comboActive) {
-                    this.comboActive = false;
-                }
-                if (this.comboCounter > 0 && this.lastMoveClearedLines) {
-                    // The last move cleared lines, but now the player missed a clear and broke the combo
-                    this.comboCounter = 0;
-                    this.comboDisplayText = '';
-                    this.comboDisplayTimer = 0;
-                }
-                this.lastMoveClearedLines = false;
+        reset() {
+            this.grid = this.createGrid();
+            this.score = 0;
+            this.lines = 0;
+            this.level = 1;
+            this.comboCounter = 0;
+            this.maxCombo = 0;
+            this.lastMoveTSpin = null;
+            this.tetrisBackToBack = false;
+            this.lastClearWasTetrisOrTspin = false;
+            this.comboActive = false;
+            this.comboDisplayText = '';
+            this.comboDisplayTimer = 0;
+            this.gameOver = false;
+            this.paused = false;
+            this.currentPiece = null;
+            this.nextPiece = null;
+            this.ultraMode = false;
+            this.ultraTimeLeft = this.ultraTimeLimit;
+            this.ultraActive = false;
+            this.ultraTetrises = 0;
+            this.ultraTspins = 0;
+            this.ultraStartScore = 0;
+            this.ultraTimerRunning = false;
+        }
+        startUltraMode() {
+            this.reset();
+            this.ultraMode = true;
+            this.ultraTimeLeft = this.ultraTimeLimit;
+            this.ultraActive = true;
+            this.ultraTimerRunning = true;
+            this.ultraTetrises = 0;
+            this.ultraTspins = 0;
+            this.ultraStartScore = 0;
+            // Constant speed: level stuck at 15 (fast, but not crazy)
+            this.level = 15;
+            this.gameOver = false;
+        }
+        endUltraMode() {
+            this.ultraActive = false;
+            this.ultraTimerRunning = false;
+            this.gameOver = true;
+        }
+        updateUltraTimer(dt) {
+            if (!this.ultraActive || !this.ultraTimerRunning) return;
+            this.ultraTimeLeft -= dt;
+            if (this.ultraTimeLeft <= 0) {
+                this.ultraTimeLeft = 0;
+                this.endUltraMode();
             }
         }
-
-        // Called when a piece is locked in place
-        onPiecePlaced(linesCleared) {
-            // Called whenever a piece is fixed
-            this.onLinesCleared(linesCleared);
-        }
-
-        sendComboGarbage(amount) {
-            // Outgoing garbage for multiplayer, triggered by combo
-            // For real multiplayer, would hook to send-event mechanism
-            this.garbageNotify.sent += amount;
-            this.visualOutgoingGarbage += amount;
-            // This is just a placeholder for integration with multiplayer systems
-        }
-
-        getComboCount() {
-            return this.comboCounter;
-        }
-
-        getMaxCombo() {
-            return this.maxCombo;
-        }
-
-        getComboDisplayText() {
-            return this.comboDisplayText;
-        }
-
-        getComboDisplayTimer() {
-            return this.comboDisplayTimer;
-        }
-
-        updateComboDisplay() {
-            if (this.comboDisplayTimer > 0) {
-                this.comboDisplayTimer--;
-                if (this.comboDisplayTimer === 0) {
-                    this.comboDisplayText = '';
-                    var ce = (typeof document !== 'undefined') ? document.getElementById('combo-effect') : null;
-                    if (ce) ce.style.display = 'none';
-                }
+        // --- For stat breakdown ---
+        recordTetris() {
+            if (this.ultraMode) {
+                this.ultraTetrises++;
             }
         }
-
-        // Score accessor for renderer/main
-        getScore() {
-            return this.score;
+        recordTSpin() {
+            if (this.ultraMode) {
+                this.ultraTspins++;
+            }
         }
+    }
 
-        // ... The rest of the game logic, board, pieces, collision, scoring, etc ...
-        // ... Maintain backward compatibility ...
+    // Attach for browser (ensure always on global for Node test, too)
+    if (typeof window !== 'undefined') {
+        window.TetrisGame = TetrisGame;
+    }
+    if (typeof global !== 'undefined') {
+        global.TetrisGame = TetrisGame;
+    }
+
+    // CommonJS: export both TetrisGame and mulberry32 as properties, and as default for module.exports
+    if (typeof module !== 'undefined' && module.exports) {
+        module.exports = TetrisGame;
+        module.exports.mulberry32 = mulberry32;
     }
 
     return TetrisGame;
