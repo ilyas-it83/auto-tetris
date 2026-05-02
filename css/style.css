@@ -1,9 +1,9 @@
+/* style.css */
 * {
     margin: 0;
     padding: 0;
     box-sizing: border-box;
 }
-
 body {
     font-family: 'Arial', sans-serif;
     background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
@@ -12,82 +12,73 @@ body {
     align-items: center;
     min-height: 100vh;
     color: #fff;
+    transition: background 0.4s;
 }
-
 .container {
     text-align: center;
     padding: 20px;
 }
-
 h1 {
     margin-bottom: 30px;
     font-size: 2.5em;
     text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
 }
-
 .game-wrapper {
     display: flex;
     gap: 30px;
     justify-content: center;
     align-items: flex-start;
 }
-
 .game-container {
     background: rgba(0, 0, 0, 0.3);
     padding: 10px;
     border-radius: 10px;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+    position: relative;
 }
-
 #game-canvas {
     display: block;
     border: 2px solid #fff;
     background: #000;
     border-radius: 5px;
+    box-shadow: 0 0 0 3px rgba(255,0,0,0.05);
+    position: relative;
 }
-
 .info-panel {
     display: flex;
     flex-direction: column;
     gap: 20px;
 }
-
-.score-box, .next-box, .stats-box, .controls {
+.score-box, .next-box, .stats-box, .controls, .combo-box {
     background: rgba(0, 0, 0, 0.3);
     padding: 15px;
     border-radius: 10px;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
 }
-
-.score-box h3, .next-box h3, .stats-box h3 {
+.score-box h3, .next-box h3, .stats-box h3, .combo-box h3 {
     margin-bottom: 10px;
     font-size: 1.2em;
 }
-
 #score {
     font-size: 2em;
     font-weight: bold;
     color: #ffd700;
 }
-
 #next-canvas {
     display: block;
     border: 1px solid rgba(255, 255, 255, 0.3);
     background: #000;
     border-radius: 5px;
 }
-
 .stats-box div {
     margin: 8px 0;
     font-size: 1.1em;
 }
-
 .controls {
     display: flex;
     flex-direction: column;
     gap: 10px;
 }
-
 button {
     padding: 12px 20px;
     font-size: 1em;
@@ -99,20 +90,153 @@ button {
     background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
     color: #fff;
     box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+    outline: none;
 }
-
-button:hover {
+button:hover,
+button:focus-visible {
     transform: translateY(-2px);
     box-shadow: 0 6px 12px rgba(0, 0, 0, 0.4);
+    outline: 3px solid #ffd700;
+    outline-offset: 2px;
 }
-
 button:active {
     transform: translateY(0);
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
 }
-
 button:disabled {
     opacity: 0.5;
     cursor: not-allowed;
     transform: none;
+}
+.combo-box {
+    color: #ffd700;
+    font-size: 1.3em;
+}
+#combo {
+    font-size: 2em;
+    font-weight: bold;
+    color: #00ffa0;
+    text-shadow: 1px 1px 6px #222;
+    transition: box-shadow 0.2s, color 0.15s;
+}
+#max-combo {
+    color: #00ffa0;
+    font-size: 1em;
+}
+#combo-effect {
+    display: none;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 2.5em;
+    font-weight: bold;
+    pointer-events: none;
+    z-index: 30;
+    text-shadow: 0 0 8px #ffd700, 2px 2px 8px #222;
+}
+.combo-pop {
+    animation: combo-pop 0.4s cubic-bezier(0.52, 1.65, 0.65, 1.1);
+}
+@keyframes combo-pop {
+    0%   { transform: scale(1); }
+    50%  { transform: scale(1.4) skewX(8deg); color: #ffd700; }
+    100% { transform: scale(1); color: initial; }
+}
+.visually-hidden {
+    position: absolute !important;
+    height: 1px; width: 1px;
+    overflow: hidden;
+    clip: rect(1px,1px,1px,1px);
+    white-space: nowrap;
+    border: 0;
+    padding: 0; margin: 0;
+}
+.skip-link {
+    position: absolute;
+    left: -200px;
+    top: 10px;
+    background: #ffd700;
+    color: #222;
+    padding: 6px 20px;
+    border-radius: 30px;
+    z-index: 110;
+    font-weight: 700;
+    opacity: 0;
+    transition: left 0.15s, opacity 0.15s, background 0.2s;
+    outline: none;
+}
+.skip-link:focus {
+    left: 15px;
+    opacity: 1;
+    outline: 3px solid #444;
+    background: #fff000;
+}
+#main-content:focus {
+    outline: 0;
+    box-shadow: 0 0 0 4px #ffd700;
+    border-radius: 10px;
+}
+#show-shortcuts-btn[aria-expanded="true"] + #shortcut-help, 
+#shortcut-help[aria-live] {
+    display: block;
+}
+#shortcut-help {
+    margin-top: 7px;
+    background: rgba(44,44,44,0.92);
+    color: #ffd700;
+    border-radius: 8px;
+    font-size: 1em;
+    padding: 14px 19px 14px 24px;
+    max-width: 340px;
+    margin-left: auto;
+    margin-right: auto;
+    box-shadow: 0 2px 9px rgba(0,0,0,0.19);
+    z-index: 45;
+    display: none;
+    position: relative;
+}
+#show-shortcuts-btn[aria-expanded="true"] ~ #shortcut-help {
+    display: block;
+}
+#show-shortcuts-btn {
+    margin: 0 auto 0 auto;
+    display: block;
+}
+.modal-overlay {
+    display: none;
+    position: fixed;
+    left: 0; top: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.70);
+    z-index: 999;
+    align-items: center;
+    justify-content: center;
+}
+.modal {
+    background: #181829;
+    color: #fff;
+    padding: 33px 33px 18px 33px;
+    border-radius: 12px;
+    box-shadow: 0 2px 36px #222;
+    text-align: center;
+    min-width: 275px;
+    min-height: 100px;
+    max-width: 100vw;
+    outline: none;
+}
+.modal button#close-modal-btn {
+    margin-top: 17px;
+    background: linear-gradient(135deg, #ffd700 0%, #ffd700cc 90%);
+    color: #222;
+    font-size: 1.08em;
+}
+.modal button#close-modal-btn:focus {
+    outline: 2px solid #ffd700;
+}
+.modal:focus {
+    outline: 3px solid #ffd700;
+}
+@media (max-width: 780px) {
+    .game-wrapper { flex-direction: column; gap: 10px; }
+    .container { padding: 7px; }
 }
