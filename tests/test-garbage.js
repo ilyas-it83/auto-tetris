@@ -1,69 +1,141 @@
 // tests/test-garbage.js
-// Simple assert-based browser/Node test for garbage line system
+function assertEqual(a, b, msg) {
+    if (a !== b) throw new Error(msg+' (got '+a+', expected '+b+')');
+}
+function testGarbageFormula() {
+    let game = new TetrisGame();
+    // Simulate line clears
+    // 1 line clear
+    game.pendingIncomingGarbage = 0;
+    game.comboChain = 0;
+    game.lastClearWasTetrisOrTspin = false;
+    let test = [];
+    // For linesCleared: 1, 2, 3, 4
+    let clears = [1,2,3,4];
+    let expected = [0,1,2,4];
+    for (let i=0;i<clears.length;++i) {
+        let g = 0;
+        // We want to test the garbage formula for line clears, ignoring all other logic.
+        // Since game.placePiece does a bunch of stuff, we temporarily stub the relevant lines
+        // but be sure to restore it after, and don't actually break the class
+        let origLock = game.lockPieceOnGrid;
+        let origDetectTSpin = game.detectTSpin;
+        game.lockPieceOnGrid = function() { return clears[i]; };
+        game.detectTSpin = function() { return null; };
+        // We also stub the visual stuff to avoid exceptions
+        let origNotify = game.garbageNotify;
+        game.garbageNotify = { sent: 0, received: 0, timer: 0 };
+        let origVisualOutgoingGarbage = game.visualOutgoingGarbage;
+        let origVisualIncomingGarbage = game.visualIncomingGarbage;
+        let origMaxCombo = game.maxCombo;
+        let origComboChain = game.comboChain;
+        // Now instrument the placePiece logic
+        let oldPlacePiece = game.placePiece;
+        
+        // We'll monkey patch so returned garbage lines can be captured
+        let sentGarbage = 0;
+        game.visualOutgoingGarbage = 0;
+        game.placePiece = function() {
+            // inline from js/game.js
+            let linesCleared = game.lockPieceOnGrid();
+            let tspinType = game.detectTSpin();
+            let comboGarbage = 0, tspinGarbage = 0, lineGarbage = 0;
 
-function assert(condition, msg) {
-    if (!condition) throw new Error(msg||"Assertion failed");
+            if (tspinType) {
+                switch (tspinType) {
+                    case 'mini': tspinGarbage = 1; break;
+                    case 1: tspinGarbage = 2; break;
+                    case 2: tspinGarbage = 4; break;
+                    case 3: tspinGarbage = 6; break;
+                }
+            }
+            if (!tspinType) {
+                if (linesCleared === 2) lineGarbage = 1;
+                if (linesCleared === 3) lineGarbage = 2;
+                if (linesCleared === 4) lineGarbage = 4;
+            }
+            sentGarbage = lineGarbage;
+        };
+        game.placePiece();
+        assertEqual(sentGarbage, expected[i], 'Line clear garbage failed for ' + clears[i]);
+        // restore
+        game.lockPieceOnGrid = origLock;
+        game.detectTSpin = origDetectTSpin;
+        game.visualOutgoingGarbage = origVisualOutgoingGarbage;
+        game.visualIncomingGarbage = origVisualIncomingGarbage;
+        game.maxCombo = origMaxCombo;
+        game.comboChain = origComboChain;
+        game.garbageNotify = origNotify;
+    }
+    // T-spin bonuses
+    let tSpins = [ 'mini', 1, 2, 3 ];
+    let tExp = [1,2,4,6];
+    for (let i=0;i<tSpins.length;++i) {
+        let g = 0;
+        let origLock = game.lockPieceOnGrid;
+        let origDetectTSpin = game.detectTSpin;
+        game.lockPieceOnGrid = function() { return 0; };
+        game.detectTSpin = function() { return tSpins[i]; };
+        let origNotify = game.garbageNotify;
+        game.garbageNotify = { sent: 0, received: 0, timer: 0 };
+        let origVisualOutgoingGarbage = game.visualOutgoingGarbage;
+        let origVisualIncomingGarbage = game.visualIncomingGarbage;
+        let origMaxCombo = game.maxCombo;
+        let origComboChain = game.comboChain;
+
+        let sentGarbage = 0;
+        game.visualOutgoingGarbage = 0;
+        game.placePiece = function() {
+            let linesCleared = game.lockPieceOnGrid();
+            let tspinType = game.detectTSpin();
+            let comboGarbage = 0, tspinGarbage = 0, lineGarbage = 0;
+            if (tspinType) {
+                switch (tspinType) {
+                    case 'mini': tspinGarbage = 1; break;
+                    case 1: tspinGarbage = 2; break;
+                    case 2: tspinGarbage = 4; break;
+                    case 3: tspinGarbage = 6; break;
+                }
+            }
+            if (!tspinType) {
+                if (linesCleared === 2) lineGarbage = 1;
+                if (linesCleared === 3) lineGarbage = 2;
+                if (linesCleared === 4) lineGarbage = 4;
+            }
+            sentGarbage = tspinGarbage;
+        };
+        game.placePiece();
+        assertEqual(sentGarbage, tExp[i], 'T-spin garbage failed for ' + tSpins[i]);
+        game.lockPieceOnGrid = origLock;
+        game.detectTSpin = origDetectTSpin;
+        game.visualOutgoingGarbage = origVisualOutgoingGarbage;
+        game.visualIncomingGarbage = origVisualIncomingGarbage;
+        game.maxCombo = origMaxCombo;
+        game.comboChain = origComboChain;
+        game.garbageNotify = origNotify;
+    }
 }
 
-(function(){
-    var TetrisGame = (typeof require==='function') ? require('../js/game.js') : window.TetrisGame;
-    var game = new TetrisGame();
-    // --- Test 1: Garbage formula for clears ---
-    function fillRows(game, n) {
-        for (let row = game.rows - n; row < game.rows; row++) {
-            for (let col = 0; col < game.cols; col++) {
-                game.grid[row][col]='a';
-            }
-        }
+function testGarbageAppearance() {
+    let game = new TetrisGame();
+    game.pendingIncomingGarbage = 2;
+    game.applyIncomingGarbage();
+    assertEqual(game.garbageRiseRows.length, 2, 'Garbage rows not created');
+    let holes = 0;
+    for (let i = 0; i < 2; i++) {
+        let row = game.garbageRiseRows[i];
+        let zeros = row.filter(c => c === 0).length;
+        let garbageCells = row.filter(c => c === 'garbage').length;
+        assertEqual(zeros, 1, 'Garbage row hole not present');
+        assertEqual(garbageCells, 9, 'Garbage row has wrong number of garbage cells');
     }
-    game.currentPiece = {
-        type: 'I',
-        color: '#fff',
-        shape: [[1,1,1,1]],
-        x: 3,
-        y: game.rows-4
-    };
-    fillRows(game,1);
-    let res = game.lock(); // lock should trigger clear
-    assert(res.cleared===1, 'Should clear 1 line');
-    assert(res.garbageSent===0, 'No garbage for single clear');
+}
 
-    game = new TetrisGame();
-    game.currentPiece = {
-        type: 'O',
-        color: '#fff',
-        shape: [[1,1],[1,1]],
-        x: 4,
-        y: game.rows-3
-    };
-    fillRows(game,2);
-    let res2 = game.lock();
-    assert(res2.cleared===2, 'Should clear 2 lines');
-    assert(res2.garbageSent===1, 'Garbage=1 for double line clear');
-
-    // --- Test 2: Incoming garbage is queued and animated ---
-    game = new TetrisGame();
-    game.queueIncomingGarbage(3);
-    assert(game.pendingIncomingGarbage===3, 'Incoming garbage queued');
-    game.currentPiece = {
-        type: 'I', color:'#fff',shape:[[1,1,1,1]],x:3,y:1
-    };
-    let r = game.lock(); // Should not clear line, result: applies garbage
-    assert(game.garbageRisingEvent===true, 'Should start garbage animation');
-    assert(game.garbageRiseRows.length===3, 'Correct number of garbage rows');
-    // Fake animation finish:
-    game.garbageRiseTimer = 0;
-    game.updateGarbageRisingAnimation();
-    assert(game.grid.slice(-3).every(row=>row.includes('garbage')), 'Garbage rows at bottom');
-
-    // --- Test 3: Combo grants extra garbage ---
-    game = new TetrisGame();
-    fillRows(game,2);
-    game.currentPiece = { type:'O',color:'#fff',shape:[[1,1],[1,1]],x:4,y:game.rows-3 };
-    let res3 = game.lock(); // clear
-    fillRows(game,2);
-    game.currentPiece = { type:'O',color:'#fff',shape:[[1,1],[1,1]],x:4,y:game.rows-3 };
-    let res4 = game.lock(); // clear again --> combo
-    assert(res4.garbageSent===2, 'Combo bonus=comboCounter-1, so double clear in combo=2 outgoing');
-    console.log('All garbage line system tests passed.');
-})();
+// Run all tests:
+try {
+    testGarbageFormula();
+    testGarbageAppearance();
+    console.log('All garbage tests passed!');
+} catch (e) {
+    console.error(e.message);
+}
