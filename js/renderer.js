@@ -51,7 +51,9 @@ class Renderer {
         // Draw incoming/outgoing garbage visual bar
         this.drawGarbageBars();
         // Combo visual/audio feedback
-        this.drawComboEffect && this.drawComboEffect();
+        if (typeof this.drawComboEffect === 'function') {
+            this.drawComboEffect();
+        }
         if (theme && theme.boardFg) {
             this.gameCtx.strokeStyle = theme.boardFg;
             this.gameCtx.lineWidth = 3;
@@ -62,75 +64,39 @@ class Renderer {
         if (!this.game.currentPiece) return;
         const theme = (typeof window !== 'undefined' && window.TetrisTheme) ? window.TetrisTheme.currentTheme() : null;
         const piece = this.game.currentPiece;
-        let color = theme && theme.colors ? theme.colors[piece.type] || piece.color : piece.color;
+        let color = (theme && theme.pieces && theme.pieces[piece.type]) ? theme.pieces[piece.type] : '#fff';
         for (let row = 0; row < piece.shape.length; row++) {
             for (let col = 0; col < piece.shape[row].length; col++) {
                 if (piece.shape[row][col]) {
                     let x = piece.x + col;
                     let y = piece.y + row;
-                    if (y >= 0) this.drawBlock(this.gameCtx, x, y, color);
+                    if (y >= 0)
+                        this.drawBlock(this.gameCtx, x, y, color);
                 }
             }
         }
-    }
-    drawGarbageBars() {
-        // Visual incoming garbage (red bar on left)
-        const rows = this.game.rows;
-        const barWidth = 8;
-        const padY = 2;
-        // Incoming
-        let incoming = Math.ceil(this.game.visualIncomingGarbage || 0);
-        if (incoming > 0) {
-            let h = (this.gameCanvas.height - padY*2) * Math.min(incoming, rows) / rows;
-            this.gameCtx.save();
-            this.gameCtx.globalAlpha = 0.63;
-            this.gameCtx.fillStyle = this.game.incomingGarbageBarColor || '#f55';
-            this.gameCtx.fillRect(0, this.gameCanvas.height - h - padY, barWidth, h);
-            this.gameCtx.restore();
-        }
-        // Notify (if canceled or sent)
-        let gn = this.game.garbageNotify;
-        if (gn && gn.timer > 0) {
-            // Canceled/blocked: green bar
-            if (gn.received) {
-                let h = (this.gameCanvas.height - padY*2) * Math.min(gn.received, rows) / rows;
-                this.gameCtx.save();
-                this.gameCtx.globalAlpha = 0.6;
-                this.gameCtx.fillStyle = '#14e044';
-                this.gameCtx.fillRect(barWidth+1, this.gameCanvas.height - h - padY, barWidth, h);
-                this.gameCtx.restore();
-            }
-            // Sent: yellow bar on right
-            if (gn.sent) {
-                let h = (this.gameCanvas.height - padY*2) * Math.min(gn.sent, rows) / rows;
-                this.gameCtx.save();
-                this.gameCtx.globalAlpha = 0.6;
-                this.gameCtx.fillStyle = '#ffba24';
-                this.gameCtx.fillRect(this.gameCanvas.width - barWidth-2, this.gameCanvas.height - h - padY, barWidth, h);
-                this.gameCtx.restore();
-            }
-        } else if (this.game.visualOutgoingGarbage > 0) {
-            let h = (this.gameCanvas.height - padY*2) * Math.min(this.game.visualOutgoingGarbage, rows) / rows;
-            this.gameCtx.save();
-            this.gameCtx.globalAlpha = 0.5;
-            this.gameCtx.fillStyle = '#ffba24';
-            this.gameCtx.fillRect(this.gameCanvas.width - barWidth-2, this.gameCanvas.height - h - padY, barWidth, h);
-            this.gameCtx.restore();
-        }
-    }
-    drawComboEffect() {
-        // (Hook for combo animation if implemented)
     }
     drawNext() {
         this.nextCtx.clearRect(0, 0, this.nextCanvas.width, this.nextCanvas.height);
-        const piece = this.game.nextPiece;
-        if (!piece) return;
-        for (let row = 0; row < piece.shape.length; row++) {
-            for (let col = 0; col < piece.shape[row].length; col++) {
-                if (piece.shape[row][col]) {
-                    this.drawBlock(this.nextCtx, col + 1, row + 1, piece.color, 24);
+        if (!this.game.nextPiece) return;
+        let shape = this.game.nextPiece.shape;
+        const theme = (typeof window !== 'undefined' && window.TetrisTheme) ? window.TetrisTheme.currentTheme() : null;
+        let color = (theme && theme.pieces && theme.pieces[this.game.nextPiece.type]) ? theme.pieces[this.game.nextPiece.type] : '#fff';
+        let size = this.blockSize;
+        let offsetX = Math.floor((this.nextCanvas.width / size - shape[0].length) / 2);
+        let offsetY = Math.floor((this.nextCanvas.height / size - shape.length) / 2);
+        for (let row = 0; row < shape.length; row++) {
+            for (let col = 0; col < shape[row].length; col++) {
+                if (shape[row][col]) {
+                    this.drawBlock(this.nextCtx, col + offsetX, row + offsetY, color, size);
                 }
             }
         }
+    }
+    drawGarbageBars() {}
+    renderAll() {
+        this.drawGrid();
+        this.drawPiece();
+        this.drawNext();
     }
 }

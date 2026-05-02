@@ -79,98 +79,16 @@ Leaderboard.prototype.render = function() {
         board.className = 'leaderboard-panel';
         document.body.appendChild(board);
     }
-    let sorted = this.getSorted();
-    let html = '<h3>Leaderboard (ELO)</h3><table class="lb-table"><tr><th>Rank</th><th>Name</th><th>Rating</th><th>Games</th></tr>';
-    for (let i=0;i<sorted.length;i++) {
-        let p = sorted[i];
-        html += '<tr><td>' + (i+1) + '</td><td>' + p.name + '</td><td>' + p.rating + (p.isProvisional ? ' <span style="font-size:0.85em;color:#ff0">(P)</span>' : '') + '</td><td>' + p.gamesPlayed + '</td></tr>';
-    }
-    html += '</table>';
-    board.innerHTML = html;
+    let tbl = '<table style="width:100%"><tr><th>Name</th><th>ELO</th></tr>';
+    this.getSorted().forEach(function(p){
+        tbl += `<tr><td>${p.name}</td><td>${p.rating}</td></tr>`;
+    });
+    tbl += '</table>';
+    board.innerHTML = tbl;
 };
-
-function setupPlayer() {
-    let name = (typeof localStorage !== 'undefined' && localStorage) ? localStorage.getItem('playerName') : null;
-    if (!name) {
-        name = 'Player' + Math.floor(Math.random() * 10000);
-        if (typeof localStorage !== 'undefined' && localStorage) localStorage.setItem('playerName', name);
-    }
-    let id = (typeof localStorage !== 'undefined' && localStorage) ? localStorage.getItem('playerId') : null;
-    if (!id) {
-        id = 'id' + Date.now() + Math.floor(Math.random() * 100000);
-        if (typeof localStorage !== 'undefined' && localStorage) localStorage.setItem('playerId', id);
-    }
-    player = new Player(id, name);
-    allPlayers = [player];
-    leaderboard = new Leaderboard();
-    leaderboard.setPlayers(allPlayers);
-    if (typeof Matchmaking !== 'undefined' && Matchmaking.MatchmakingQueue) {
-        queue = new Matchmaking.MatchmakingQueue();
-    } else if (typeof window !== 'undefined' && window.Matchmaking && window.Matchmaking.MatchmakingQueue) {
-        queue = new window.Matchmaking.MatchmakingQueue();
-    }
-}
-
-function loop() {
-    if (game && !game.gameOver && !game.paused) {
-        game.step();
-        renderer.drawGrid();
-        renderer.drawPiece();
-    }
-    window.requestAnimationFrame(loop);
-}
-
-function renderPanels() {
-    player.displayProfile && player.displayProfile();
-    leaderboard.render && leaderboard.render();
-}
-
-// ---- ELO MATCH AFTER A GAME ---- //
-function finishMatch(playerA, playerB, scoreA, scoreB) {
-    let resultA, resultB;
-    if (scoreA > scoreB) {
-        resultA = 1; resultB = 0;
-    } else if (scoreA < scoreB) {
-        resultA = 0; resultB = 1;
-    } else {
-        resultA = 0.5; resultB = 0.5;
-    }
-    if (typeof Matchmaking !== 'undefined' && Matchmaking.updateElo) {
-        Matchmaking.updateElo(playerA, playerB, resultA);
-        Matchmaking.updateElo(playerB, playerA, resultB);
-    }
-    playerA.matchHistory.push({opponent: playerB.name, result: resultA, rating: playerA.rating});
-    playerB.matchHistory.push({opponent: playerA.name, result: resultB, rating: playerB.rating});
-    leaderboard && leaderboard.render();
-    playerA.displayProfile && playerA.displayProfile();
-    playerB.displayProfile && playerB.displayProfile();
-}
-
-// --- STARTUP --- //
+// --- Tetris Theme hook ---
 if (typeof window !== 'undefined') {
-    window.addEventListener('DOMContentLoaded', function() {
-        setupPlayer();
-        // Create basic panels for ELO and leaderboard
-        renderPanels();
-        // Insert leaderboard below info panel
-        let infoPanel = document.querySelector('.info-panel');
-        if (infoPanel && !document.getElementById('leaderboard-panel')) {
-            let lb = document.getElementById('leaderboard-panel');
-            if (!lb) {
-                lb = document.createElement('div');
-                lb.id = 'leaderboard-panel';
-                lb.className = 'leaderboard-panel';
-            }
-            infoPanel.appendChild(lb);
-        }
-        // Insert player profile
-        if (!document.getElementById('player-profile')) {
-            let pf = document.createElement('div');
-            pf.id = 'player-profile';
-            pf.className = 'player-profile';
-            document.body.insertBefore(pf, document.body.firstChild);
-        }
-        // Render on demand
-        leaderRenderInt = setInterval(renderPanels, 1000);
+    window.addEventListener('tetris-theme-changed', function() {
+        if (renderer) renderer.renderAll();
     });
 }
