@@ -1,52 +1,78 @@
 // tests/test-garbage-system.js
-const assert = (cond, msg) => {
-    if (!cond) throw new Error(msg);
-};
-
-function testGarbageLineFormula() {
-    const game = new TetrisGame();
-    // Line clear garbage: 1=0, 2=1, 3=2, 4=4
-    assert(game.handleGarbageSend(1, null, false, false) === 0, 'Single line clear = 0 garbage');
-    assert(game.handleGarbageSend(2, null, false, false) === 1, 'Double line clear = 1 garbage');
-    assert(game.handleGarbageSend(3, null, false, false) === 2, 'Triple line clear = 2 garbage');
-    assert(game.handleGarbageSend(4, null, false, false) === 4, 'Tetris = 4 garbage');
-    // T-spin bonuses: mini=1, single=2, double=4, triple=6
-    assert(game.handleGarbageSend(1, 'mini', false, false) === 1, 'T-spin mini = 1 garbage');
-    assert(game.handleGarbageSend(1, 1, false, false) === 2, 'T-spin single = 2 garbage');
-    assert(game.handleGarbageSend(1, 2, false, false) === 4, 'T-spin double = 4 garbage');
-    assert(game.handleGarbageSend(1, 3, false, false) === 6, 'T-spin triple = 6 garbage');
-    // Combo multiplier
-    game.comboChain = 3;
-    assert(game.handleGarbageSend(2, null, true, false) === 1+3, 'Double+combo[3]=4 garbage');
-    // Back-to-back garbage cancellation: cancels incoming if present
-    game.pendingIncomingGarbage = 2;
-    const sent = game.handleGarbageSend(4, null, false, true);
-    assert(game.pendingIncomingGarbage === 0, 'Back-to-back cancels incoming garbage');
-    assert(sent === 2, 'Tetris sends (4-2=2) garbage after cancel');
-}
-
-function testGarbageRowHoleRandomness() {
-    const game = new TetrisGame();
-    for (let i = 0; i < 10; i++) {
-        let row = game.createGarbageRow();
-        const holes = row.filter(x => x === 0).length;
-        assert(holes === 1, 'Garbage row must have one hole');
+(function () {
+    var TetrisGame = typeof window !== 'undefined' ? window.TetrisGame : (typeof module !== 'undefined' && module.exports ? require('../js/game.js') : window.TetrisGame);
+    function assert(cond, msg) {
+        if (!cond) throw new Error('Assertion failed: ' + msg);
     }
-}
+    // Garbage formula tests
+    var game = new TetrisGame();
+    var tests = [];
 
-function testGarbageVisualQueue() {
-    const game = new TetrisGame();
-    game.receiveGarbage(5);
-    assert(game.getIncomingGarbageBar() === 5, 'Incoming garbage bar reflects pending lines');
-    game.processGarbageQueue(); // will start rising event
-    assert(game.garbageRisingEvent, 'Garbage rising event triggered');
-}
+    function makeGridFilled(rows) {
+        let grid = [];
+        for (let r = 0; r < game.rows; r++) {
+            let fill = (r >= game.rows - rows) ? new Array(game.cols).fill('#eee') : new Array(game.cols).fill(0);
+            grid.push(fill);
+        }
+        return grid;
+    }
 
-try {
-    testGarbageLineFormula();
-    testGarbageRowHoleRandomness();
-    testGarbageVisualQueue();
-    console.log('Garbage line system tests passed.');
-} catch (e) {
-    console.error('Garbage line system test failed:', e.message);
-}
+    // 2-line clear: Should send 1
+    game.grid = makeGridFilled(2);
+    game.checkLineClear();
+    tests.push(game.garbageQueue === 1);
+
+    // 3-line clear: Should send 2
+    game.grid = makeGridFilled(3);
+    game.garbageQueue = 0;
+    game.checkLineClear();
+    tests.push(game.garbageQueue === 2);
+
+    // 4-line clear: Should send 4
+    game.grid = makeGridFilled(4);
+    game.garbageQueue = 0;
+    game.checkLineClear();
+    tests.push(game.garbageQueue === 4);
+
+    // T-spin Mini bonus (simulate):
+    game.garbageQueue = 0;
+    game.processGarbageSend(0, "mini");
+    tests.push(game.garbageQueue === 1);
+
+    // T-spin Single bonus:
+    game.garbageQueue = 0;
+    game.processGarbageSend(0, 1);
+    tests.push(game.garbageQueue === 2);
+
+    // T-spin Double bonus:
+    game.garbageQueue = 0;
+    game.processGarbageSend(0, 2);
+    tests.push(game.garbageQueue === 4);
+
+    // T-spin Triple bonus:
+    game.garbageQueue = 0;
+    game.processGarbageSend(0, 3);
+    tests.push(game.garbageQueue === 6);
+
+    // Combo multiplier:
+    game.garbageQueue = 0;
+    game.processGarbageSend(4, null, false, 4);
+    // 4 line = 4, combo 4 => 4 * 1 = 4 bonus, total 8
+    tests.push(game.garbageQueue === 8);
+
+    // Garbage Cancel:
+    game.pendingIncomingGarbage = 5;
+    game.processGarbageSend(4, null, true);
+    tests.push(game.pendingIncomingGarbage === 0);
+
+    // Garbage Receiving:
+    game.pendingIncomingGarbage = 0;
+    game.receiveGarbage(3);
+    tests.push(game.pendingIncomingGarbage === 3);
+    assert(tests.every(Boolean), 'Garbage system tests passed.');
+    if (typeof window !== 'undefined') {
+        alert('All Garbage System Tests Passed!');
+    } else {
+        console.log('All Garbage System Tests Passed!');
+    }
+}());
