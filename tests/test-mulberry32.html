@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Test: mulberry32 import and parsing</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #1a1466; color: #eee; padding: 24px; }
+        pre { background: #222044; color: #aeffbd; padding: 8px; border-radius: 6px; }
+        .pass { color: #71e000; }
+        .fail { color: #ff4b4b; }
+    </style>
+</head>
+<body>
+  <h2>Test: JS code can be parsed and mulberry32 can be imported</h2>
+  <div id="results"></div>
+  <script src="../js/game.js"></script>
+  <script>
+    function assert(cond, msg) {
+      let res = document.createElement('div');
+      res.innerHTML = (cond ? '<b class="pass">PASS</b>' : '<b class="fail">FAIL</b>') + ' ' + msg;
+      document.getElementById('results').appendChild(res);
+      if (!cond) { throw new Error(msg); }
+    }
+
+    // Test if mulberry32 is attached to window (for browser)
+    let foundMulberry = false;
+    if (typeof window.mulberry32 === 'function') {
+      foundMulberry = true;
+      assert(true, 'mulberry32 is imported and accessible as window.mulberry32');
+    } else {
+      assert(false, 'mulberry32 not found on window object');
+    }
+
+    // Test determinism: same seed, same output
+    if (foundMulberry) {
+      let gen1 = window.mulberry32(12345);
+      let gen2 = window.mulberry32(12345);
+      let arr1 = [], arr2 = [];
+      for (let i = 0; i < 8; ++i) arr1.push(gen1());
+      for (let i = 0; i < 8; ++i) arr2.push(gen2());
+      assert(JSON.stringify(arr1) === JSON.stringify(arr2), 'mulberry32 is deterministic for the same seed');
+      // Range test
+      let okRange = arr1.every(function(x) { return x >= 0 && x < 1; });
+      assert(okRange, 'mulberry32 returns numbers in [0,1)');
+    }
+    
+    // Test type safety for incompatible seed
+    try {
+      window.mulberry32(); // no seed
+      assert(true, 'mulberry32 can be called without a seed (should default)');
+    } catch (e) {
+      assert(false, 'mulberry32 errors if called without a seed: ' + e);
+    }
+
+    // Node.js style import (simulate):
+    if (typeof module !== 'undefined' && module.exports && typeof require === 'function') {
+      let lib = require('../js/game.js');
+      assert(typeof lib.mulberry32 === 'function', 'mulberry32 exported from CommonJS module');
+      let rand = lib.mulberry32(42);
+      let v = rand();
+      assert(typeof v === 'number' && v >= 0 && v < 1, 'mulberry32 can be used from CommonJS require');
+    } else {
+      // Not Node; just pass
+    }
+  </script>
+</body>
+</html>
