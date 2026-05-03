@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Tetris Syntax/Load Test</title>
+    <style>
+        body { font-family: monospace; padding: 20px; background: #222; color: #fff; }
+        .pass { color: #00ff80; }
+        .fail { color: #ff4040; }
+    </style>
+</head>
+<body>
+    <h2>Syntax/Load Test</h2>
+    <div id="result"></div>
+    <script>
+        function assert(condition, message) {
+            if (!condition) {
+                throw new Error("Assertion failed: " + message);
+            }
+        }
+
+        let results = [];
+
+        try {
+            // Attempt to load all required scripts sequentially
+            let scripts = [
+                'js/game.js',
+                'js/ai-player.js',
+                'js/renderer.js',
+                'js/main.js'
+            ];
+
+            function loadScript(src, cb) {
+                let s = document.createElement('script');
+                s.src = src;
+                s.onload = cb;
+                s.onerror = function() {
+                    cb(new Error('Failed to load ' + src));
+                };
+                document.head.appendChild(s);
+            }
+
+            function runLoadSequence(scripts, i, cb) {
+                if (i >= scripts.length) return cb();
+                loadScript(scripts[i], function(err) {
+                    if (err) return cb(err);
+                    runLoadSequence(scripts, i+1, cb);
+                });
+            }
+
+            runLoadSequence(scripts, 0, function(err) {
+                let resultDiv = document.getElementById('result');
+                if (err) {
+                    results.push('<span class="fail">FAIL</span>: ' + err.message);
+                    resultDiv.innerHTML = results.join('<br>');
+                } else {
+                    // Check that the TetrisGame, AIPlayer, Renderer, Player, and Leaderboard are available
+                    try {
+                        assert(typeof TetrisGame !== 'undefined', 'TetrisGame is loaded');
+                        results.push('<span class="pass">PASS</span>: TetrisGame loaded');
+                    } catch (e) {
+                        results.push('<span class="fail">FAIL</span>: ' + e.message);
+                    }
+
+                    try {
+                        assert(typeof AIPlayer !== 'undefined', 'AIPlayer is loaded');
+                        results.push('<span class="pass">PASS</span>: AIPlayer loaded');
+                    } catch (e) {
+                        results.push('<span class="fail">FAIL</span>: ' + e.message);
+                    }
+
+                    try {
+                        assert(typeof Renderer !== 'undefined', 'Renderer is loaded');
+                        results.push('<span class="pass">PASS</span>: Renderer loaded');
+                    } catch (e) {
+                        results.push('<span class="fail">FAIL</span>: ' + e.message);
+                    }
+
+                    try {
+                        assert(typeof Player !== 'undefined', 'Player is loaded');
+                        results.push('<span class="pass">PASS</span>: Player loaded');
+                    } catch (e) {
+                        results.push('<span class="fail">FAIL</span>: ' + e.message);
+                    }
+
+                    try {
+                        assert(typeof Leaderboard !== 'undefined', 'Leaderboard is loaded');
+                        results.push('<span class="pass">PASS</span>: Leaderboard loaded');
+                    } catch (e) {
+                        results.push('<span class="fail">FAIL</span>: ' + e.message);
+                    }
+
+                    resultDiv.innerHTML = results.join('<br>');
+                }
+            });
+        } catch (fatal) {
+            document.getElementById('result').innerHTML = '<span class="fail">FATAL</span>: ' + fatal;
+        }
+    </script>
+</body>
+</html>
