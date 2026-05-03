@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Tetris Test Runner</title>
+    <style>body { font-family: monospace; background: #222; color: #fff; padding: 24px; } .pass { color: #00c800; } .fail { color: #f55; } .test { font-weight: bold; } .log { margin-left: 24px; }
+    </style>
+</head>
+<body>
+<h2>Tetris Test Runner</h2>
+<div id="results"></div>
+<script>
+function log(msg, cls) {
+    var el = document.createElement('div');
+    el.className = 'log ' + (cls||'');
+    el.innerHTML = msg;
+    document.getElementById('results').appendChild(el);
+}
+function assert(condition, msg) {
+    if (condition) {
+        log('✔ PASS: ' + msg, 'pass');
+    } else {
+        log('✘ FAIL: ' + msg, 'fail');
+        throw new Error(msg);
+    }
+}
+
+// Load tested files in order
+function loadScript(src, cb) {
+    var s = document.createElement('script');
+    s.src = src;
+    s.onload = cb;
+    s.onerror = function(){ log('Error loading '+src, 'fail'); };
+    document.head.appendChild(s);
+}
+
+// Run all actual tests defined in tests/test-game.js etc.
+function runTests() {
+    log('<span class="test">Running tests/test-game.js</span>');
+    if (typeof window.runGameTests === 'function') {
+        try { window.runGameTests(assert, log); log('All tests finished.'); }
+        catch(e) { log('Error during tests: '+e, 'fail'); }
+    } else {
+        log('runGameTests() not found.', 'fail');
+    }
+}
+
+// Load game.js, then test file
+loadScript('../js/game.js', function() {
+    loadScript('test-game.js', runTests);
+});
+</script>
+</body>
+</html>
