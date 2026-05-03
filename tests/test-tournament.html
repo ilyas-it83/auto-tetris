@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Tournament Bracket System Test</title>
+</head>
+<body>
+    <h2>Test: Tournament Bracket System</h2>
+    <div id="test-result"></div>
+    <script src="../js/tournament.js"></script>
+    <script src="test-tournament.js"></script>
+    <script>
+     window.onerror = function(msg, file, line) {
+        document.getElementById('test-result').innerText = 'FAIL: '+msg+' at '+file+':'+line;
+     };
+     document.getElementById('test-result').innerText = 'All tests run. Check console for details.';
+    </script>
+</body>
+</html>
