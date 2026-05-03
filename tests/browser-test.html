@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Tetris Browser Test</title>
+    <script src="../js/game.js"></script>
+    <script>
+    // Simple assert utility
+    function assert(cond, msg) {
+        if (!cond) throw new Error('Assertion failed: ' + msg);
+        else console.log('PASS:', msg);
+    }
+
+    window.onload = function() {
+        // Test: TetrisGame class exists
+        assert(typeof window.TetrisGame === 'function', 'TetrisGame class is available');
+
+        // Test: PRNG (mulberry32) works
+        let rng = window.mulberry32 ? window.mulberry32(456) : null;
+        assert(typeof rng === 'function', 'mulberry32 is available');
+        let v1 = rng();
+        let v2 = rng();
+        assert(typeof v1 === 'number' && v1 >= 0 && v1 < 1, 'mulberry32 produces valid random number');
+        assert(v1 !== v2, 'mulberry32 produces new value each call');
+
+        // Test: TetrisGame can initialize
+        let game = new window.TetrisGame();
+        assert(Array.isArray(game.grid), 'Game grid is array');
+        assert(game.cols === 10, 'Game columns is 10');
+        assert(game.rows === 20, 'Game rows is 20');
+        assert(game.score === 0, 'Score starts at 0');
+        assert(game.level === 1, 'Level starts at 1');
+
+        // Test: Combo system properties exist
+        assert(typeof game.comboCounter === 'number', 'comboCounter property exists');
+        assert(Array.isArray(game.comboScoreTable), 'comboScoreTable property exists');
+
+        document.body.innerHTML = '<h2>Browser Test: All tests passed!</h2>';
+    };
+    </script>
+</head>
+<body>
+    <h1>Tetris Browser Test Running...</h1>
+</body>
+</html>
