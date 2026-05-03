@@ -1,9 +1,9 @@
+/* style.css */
 * {
     margin: 0;
     padding: 0;
     box-sizing: border-box;
 }
-
 body {
     font-family: 'Arial', sans-serif;
     background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
@@ -12,82 +12,73 @@ body {
     align-items: center;
     min-height: 100vh;
     color: #fff;
+    transition: background 0.4s;
 }
-
 .container {
     text-align: center;
     padding: 20px;
 }
-
 h1 {
     margin-bottom: 30px;
     font-size: 2.5em;
     text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
 }
-
 .game-wrapper {
     display: flex;
     gap: 30px;
     justify-content: center;
     align-items: flex-start;
 }
-
 .game-container {
     background: rgba(0, 0, 0, 0.3);
     padding: 10px;
     border-radius: 10px;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+    position: relative;
 }
-
 #game-canvas {
     display: block;
     border: 2px solid #fff;
     background: #000;
     border-radius: 5px;
+    box-shadow: 0 0 0 3px rgba(255,0,0,0.05);
+    position: relative;
 }
-
 .info-panel {
     display: flex;
     flex-direction: column;
     gap: 20px;
 }
-
-.score-box, .next-box, .stats-box, .controls {
+.score-box, .next-box, .stats-box, .controls, .combo-box {
     background: rgba(0, 0, 0, 0.3);
     padding: 15px;
     border-radius: 10px;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
 }
-
-.score-box h3, .next-box h3, .stats-box h3 {
+.score-box h3, .next-box h3, .stats-box h3, .combo-box h3 {
     margin-bottom: 10px;
     font-size: 1.2em;
 }
-
 #score {
     font-size: 2em;
     font-weight: bold;
     color: #ffd700;
 }
-
 #next-canvas {
     display: block;
     border: 1px solid rgba(255, 255, 255, 0.3);
     background: #000;
     border-radius: 5px;
 }
-
 .stats-box div {
     margin: 8px 0;
     font-size: 1.1em;
 }
-
 .controls {
     display: flex;
     flex-direction: column;
     gap: 10px;
 }
-
 button {
     padding: 12px 20px;
     font-size: 1em;
@@ -100,19 +91,148 @@ button {
     color: #fff;
     box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
 }
-
 button:hover {
     transform: translateY(-2px);
     box-shadow: 0 6px 12px rgba(0, 0, 0, 0.4);
 }
-
 button:active {
     transform: translateY(0);
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
 }
-
 button:disabled {
     opacity: 0.5;
     cursor: not-allowed;
     transform: none;
+}
+.combo-box {
+    color: #ffd700;
+    font-size: 1.3em;
+}
+#combo {
+    font-size: 2em;
+    font-weight: bold;
+    color: #00ffa0;
+    text-shadow: 1px 1px 6px #222;
+    transition: box-shadow 0.2s, color 0.15s;
+}
+#max-combo {
+    color: #00ffa0;
+    font-size: 1em;
+}
+#combo-effect {
+    display: none;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 2.5em;
+    font-weight: bold;
+    pointer-events: none;
+    z-index: 30;
+    text-shadow: 0 0 8px #ffd700, 2px 2px 8px #222;
+}
+.combo-pop {
+    animation: combo-pop 0.4s cubic-bezier(0.52, 1.65, 0.65, 1.1);
+}
+@keyframes combo-pop {
+    0%   { transform: scale(1); }
+    50%  { transform: scale(1.4) skewX(8deg); color: #ffd700; }
+    100% { transform: scale(1); }
+}
+.tournament-bracket-panel {
+    margin-top: 32px;
+    min-height: 330px;
+    background: rgba(0,0,0,0.24);
+    border-radius: 8px;
+    padding: 18px;
+    box-shadow: 0 2px 10px rgba(70,30,130,0.16);
+    overflow-x: auto;
+}
+.champion-banner {
+    background: #222a50;
+    color: #ffd700;
+    padding: 14px 0 8px;
+    margin-top: 12px;
+    font-size: 1.45em;
+    border-radius: 8px;
+    box-shadow: 0 2px 14px #fae17844;
+    position: relative;
+}
+.tournament-admin-panel {
+    background: rgba(0,0,0,0.21);
+    padding: 10px 12px;
+    border-radius: 8px;
+    margin-top: 18px;
+    box-shadow: 0 2px 7px rgba(50,50,150,0.11);
+    color: #fff;
+    font-size: 1em;
+    text-align: left;
+    min-width: 230px;
+}
+.tournament-admin-panel button {
+    margin-top: 10px;
+    margin-right: 7px;
+    padding: 8px 16px;
+    border-radius: 5px;
+    background: #23aaf8;
+    color: #fff;
+    font-weight: bold;
+    font-size: 1em;
+    border: none;
+    box-shadow: 0 2px 7px rgba(0,0,0,0.06);
+    transition: background 0.2s, box-shadow 0.2s;
+}
+.tournament-admin-panel button:hover {
+    background: #24e0b5;
+    color: #000;
+}
+.tournament-update {
+    color: #bef;
+    font-size: 1.07em;
+    background: #234da144;
+    border-radius: 6px;
+    padding: 5px 12px;
+    margin-top: 7px;
+    margin-bottom: 0px;
+}
+.tourn-history {
+    width: 97%;
+    margin: 0 auto;
+    background: #1a244455;
+    border-radius: 7px;
+    margin-top: 13px;
+    color: #dde7fc;
+}
+.tourn-history th, .tourn-history td {
+    padding: 7px 9px;
+}
+.tourn-history th {
+    text-align: left;
+    background: #353977d7;
+}
+.tourn-history tr:nth-child(even) {
+    background: #223;
+}
+.leaderboard-panel {
+    background: #1b1442c7;
+    color: #e6ecff;
+    border-radius: 8px;
+    padding: 10px;
+    margin: 8px auto 0 auto;
+    min-width: 210px;
+    min-height: 60px;
+    font-size: 1.07em;
+    box-shadow: 0 2px 6px #7720dd25;
+}
+.player-profile {
+    background: #23273dcc;
+    color: #cfcff9;
+    border-radius: 7px;
+    padding: 12px 17px;
+    margin: 18px auto 0 auto;
+    min-width: 170px;
+    max-width: 290px;
+    box-shadow: 0 2px 6px #212c6277;
+    font-size: 0.97em;
+    text-align: left;
 }
